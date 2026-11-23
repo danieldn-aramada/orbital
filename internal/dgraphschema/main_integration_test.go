@@ -1,6 +1,6 @@
 //go:build integration
 
-package dgraphschema
+package dgraphschema_test
 
 import (
 	"log"

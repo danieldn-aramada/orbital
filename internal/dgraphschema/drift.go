@@ -76,9 +76,8 @@ func declarations(sdl string) []string {
 // be slower to come up, and CLAUDE.md settles that /healthz must not depend on
 // downstream services.
 //
-// It exists because nothing else observes this. Orbital does not apply the
-// schema at boot (see docs/reference/DGRAPH.md § Schema rules) — an operator has
-// to, and until now forgetting produced no signal at all until users hit 404s.
+// `orbital migrate` applies the schema, but it can be switched off at startup
+// (ORBITAL_STARTUP_MIGRATION_ENABLED) or fail, so this still reports what DGraph runs.
 func CheckOnce(ctx context.Context, adminURL, schemaPath string, logger *slog.Logger) {
 	shipped, err := os.ReadFile(schemaPath)
 	if err != nil {
@@ -91,7 +90,7 @@ func CheckOnce(ctx context.Context, adminURL, schemaPath string, logger *slog.Lo
 		return
 	}
 	if strings.TrimSpace(live) == "" {
-		logger.Warn("NO GRAPHQL SCHEMA IS APPLIED to DGraph — apply schema/schema.graphql before use; see deploy/README.md step 8", "admin_url", adminURL)
+		logger.Warn("NO GRAPHQL SCHEMA IS APPLIED to DGraph — run `orbital migrate`; see deploy/README.md step 8", "admin_url", adminURL)
 		return
 	}
 	// Checked regardless of which way drift runs, and against the LIVE schema
@@ -106,7 +105,7 @@ func CheckOnce(ctx context.Context, adminURL, schemaPath string, logger *slog.Lo
 		return
 	}
 	logger.Warn("DGRAPH SCHEMA IS BEHIND THIS BUILD — queries for the declarations below will fail, "+
-		"which renders as 404s or silently truncated pages. Apply schema/schema.graphql to DGraph; "+
+		"which renders as 404s or silently truncated pages. Run `orbital migrate`; "+
 		"see deploy/README.md step 8",
 		"path", schemaPath, "missing_count", len(missing), "missing", strings.Join(missing, " | "))
 }

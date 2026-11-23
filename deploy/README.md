@@ -161,6 +161,16 @@ kubectl rollout status statefulset/dgraph-blue-dgraph-alpha -n "$NS"
 kubectl rollout status statefulset/dgraph-scratch-dgraph-alpha -n "$NS"
 ```
 
+### 6b. Run the database migrations — before the app
+
+```bash
+kubectl delete job orbital-migrate -n "$NS" --ignore-not-found
+kubectl apply -k deploy/overlays/dev-netbox/migrate
+kubectl wait --for=condition=complete job/orbital-migrate -n "$NS" --timeout=30m
+```
+
+If the wait fails, stop: the running release is untouched. See [Database migrations](#database-migrations).
+
 ### 7. Apply the overlay
 
 ```bash
@@ -180,18 +190,32 @@ kubectl rollout status deployment/orbital -n "$NS"
 kubectl logs -f deployment/orbital -n "$NS"
 ```
 
-> **Orbital does NOT apply the DGraph schema — not on first boot, not on rollout.** The rollout
-> alone leaves DGraph on the old schema. See step 8.
+> The DGraph schema is applied by `orbital migrate` (step 6b), not by `kubectl apply`. See step 8.
 
-### 8. Apply the DGraph schema — REQUIRED after any `schema/VERSION` bump
+### 8. The DGraph schema — applied by `orbital migrate`
 
-**Nothing applies it for you.** Not orbital on boot, not the rollout, not `kubectl apply -k`.
-An image whose queries reference a new field, running against a DGraph still on the old schema,
-returns errors → zero rows → a 404 or a silently truncated page. This has happened: v0.0.25 added
-`retentionDays` while AKS DGraph was on v3, and **every cluster 404'd, then the edit modal
-vanished** (2026-07-27).
+`orbital migrate` (the step 6b Job, and server start unless `ORBITAL_STARTUP_MIGRATION_ENABLED=false`)
+applies the image's `schema/schema.graphql` to the DGraph at `DGRAPH_ADMIN_URL` when it differs from what
+DGraph runs, and records the image's `schema/VERSION` in DGraph. It never moves DGraph to an older version,
+so rolling the image back is safe. Its log says which happened:
 
-Apply it **before or with** the rollout, not after users hit 404s:
+| Log line | Meaning |
+|---|---|
+| `dgraph schema is current; nothing applied` | DGraph already runs this file at this version |
+| `dgraph schema differs; applying` (with `added` and `removed`), then `dgraph schema applied` | It applied the schema and recorded the version |
+| `dgraph schema is current; version recorded` | The schema already matched; only the version was recorded |
+| WARN `dgraph schema changed without a VERSION bump; applying` | Applied, but the schema changed at the same `schema/VERSION`; bump it next time |
+| WARN `dgraph schema is newer than this image; not downgrading` | DGraph is on a newer version, e.g. after a rollback. Nothing changed |
+| `migrate failed` with `DGraph refused …/admin/schema: HTTP <status>: <body>` | DGraph rejected it; the body is DGraph's reason. DGraph reports a refused schema as HTTP 200 with an `errors` array |
+| `dgraph not ready; retrying` | DGraph is starting up or unreachable; it retries for 30 seconds |
+
+Every migration line, for PostgreSQL and DGraph, carries `logger=migrator`: filter on it, e.g. `| json | logger="migrator"`
+in Loki. DGraph lines also carry `schema_version` (the image's), `schema_path` and `admin_url`, plus
+`recorded_version` or `previous_version` (DGraph's). A failure fails the Job; at server start it logs
+`DGraph schema NOT applied; serving anyway` and keeps serving. Removing a type removes it from the
+GraphQL API, but its data stays in DGraph.
+
+To apply it by hand instead:
 
 ```bash
 kubectl port-forward -n "$NS" svc/dgraph-blue-dgraph-alpha 8080:8080 &
@@ -203,12 +227,6 @@ Additive changes (new nullable fields, new enum values) are non-destructive. Som
 `v7` added `@search` to `ConfigItem.version`, which reindexes every ConfigItem and **blocks
 mutations until it returns** — schedule those like a migration. Per-version notes are in
 [DGRAPH.md](../docs/reference/DGRAPH.md) § Schema rules.
-
-`main.go` does migrate at boot, but that is the **PostgreSQL** ent schema — a different system with
-a confusingly similar name. It tells you nothing about DGraph's.
-
-Step 10 also applies the schema (it is the first thing `seed-aks.sh` does), so if you are running
-that anyway, it covers this step.
 
 ### 8b. Break-glass access — know this before you need it
 
@@ -259,9 +277,8 @@ psql "<DATABASE_URL>" -c "
 Run once after initial deployment, or any time you need to reset graph data.
 
 **"Optional" refers to the example data, not the schema.** `seed-aks.sh` applies
-`schema/schema.graphql` to blue and scratch before it seeds anything, so running this covers
-step 8 — but it applies the schema **from your local working tree**, which may differ from the one
-baked into the deployed image. Step 8 is the path to use when you only want the schema.
+`schema/schema.graphql` to blue and scratch before it seeds anything — **from your local working
+tree**, which may differ from the one baked into the deployed image.
 The `seed-aks.sh` script opens and closes DGraph port-forwards automatically:
 
 ```bash
@@ -326,9 +343,36 @@ ps auxf                                                # running processes
 - `scratch-exports-pvc.yaml` — PVC for subgraph export scratch space
 - `dgraph-exports-pvc.yaml` — PVC for DGraph export output
 - `virtualservice.yaml` — Istio VirtualService for ingress routing
+- `migrate/` — the `orbital migrate` Job, its own kustomization because it is applied first (see [Database migrations](#database-migrations))
 
 `dev-orbital` additionally includes `postgres.yaml` for the in-cluster
 PostgreSQL StatefulSet.
+
+## Database migrations
+
+Each release applies its schema changes with `orbital migrate`, run from the release's own image **before** the orbital Deployment changes. The Deployment uses `strategy: Recreate`, so this order is what keeps the running release serving when a migration fails: the Job fails and the Deployment is never touched.
+
+**The Job** is `deploy/base/migrate/` (`backoffLimit: 0`, 30-minute deadline). Give it what the orbital container gets: in the overlay, add `migrate/kustomization.yaml` that references `../../../base/migrate`, sets the same `images:`, and patches the same database settings (`DATABASE_URL`, or `ORBITAL_DB_*` plus the workload-identity service account and pod label under managed identity).
+
+| Tool | How the Job runs first |
+|---|---|
+| `kubectl` | Step 6b: delete the previous Job (a Job's template is immutable), apply, wait for `complete`, then apply the app |
+| Argo CD | Sync both. The Job's `argocd.argoproj.io/hook: PreSync` runs it before the app |
+| Flux | Two Kustomizations: the Job's with `force: true`, and the app's with `dependsOn` it and `wait: true` |
+| Helm (the orbital chart lives outside this repo) | A Job with `helm.sh/hook: pre-install,pre-upgrade`, `helm.sh/hook-delete-policy: before-hook-creation`, `command: ["./orbital"]`, `args: ["migrate"]`. Secrets it reads must also be hooks, at a lower `helm.sh/hook-weight`: on install, hooks run before the chart's other resources |
+
+**Without the Job**, orbital runs the same migration at startup (`ORBITAL_STARTUP_MIGRATION_ENABLED`, default `true`); a PostgreSQL failure then stops the new pod instead of failing a Job, and a DGraph failure is logged while the pod serves. Set it to `false` when the app's database role may not run DDL: the server then never migrates, and refuses to start while PostgreSQL is behind.
+
+**The DGraph schema** is applied after PostgreSQL; see step 8. The Job needs `DGRAPH_ADMIN_URL`, which the base sets to the in-namespace `dgraph-blue` alpha.
+
+**When a PostgreSQL migration fails**, PostgreSQL is marked dirty and every later run refuses. Read the Job's log, fix the migration in a new image, then clear the mark from the still-running release and deploy again:
+
+```bash
+kubectl logs job/orbital-migrate -n "$NS"
+kubectl exec deploy/orbital -n "$NS" -- ./orbital migrate force postgres <last good version>
+```
+
+Migrations only go forward; back up before deploying. Rolling the image back is safe: a database newer than the binary is accepted.
 
 ## High availability
 

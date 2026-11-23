@@ -25,7 +25,6 @@ import (
 	"github.com/armada/orbital/ent"
 	"github.com/armada/orbital/ent/divergenceentry"
 	"github.com/armada/orbital/ent/divergenceresolution"
-	"github.com/armada/orbital/ent/migrate"
 	"github.com/armada/orbital/internal/divergence"
 	"github.com/armada/orbital/internal/divergenceingest"
 	"github.com/armada/orbital/internal/testutil"
@@ -49,7 +48,7 @@ func setup() error {
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}
-	if err := testDB.Schema.Create(context.Background(), migrate.WithDropColumn(true)); err != nil {
+	if err := testutil.MigrateE(context.Background(), testutil.TestDatabaseURL(), testDB); err != nil {
 		return fmt.Errorf("migrate schema: %w", err)
 	}
 	if err := testutil.TruncateAllE(); err != nil {

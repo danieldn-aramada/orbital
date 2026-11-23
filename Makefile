@@ -32,7 +32,7 @@ TEST_PKGS := $(shell go list ./... | grep -vE '(/ent$$|/ent/|/docs$$)')
 ACR          := armadaeksatest.azurecr.io
 IMAGE        := $(ACR)/orbital:$(SERVER_VERSION)
 
-.PHONY: help up down run-orbital run-orb seed fmt build test-unit test-integration test-e2e test-e2e-ui docs-screenshots release-check release-check-down edge-up edge-down docs build-css vendor-graphiql build-orbctl push seed-aks seed-aks-dgraph seed-aks-postgres smoke-aks dev-deps
+.PHONY: help up down run-orbital run-orb seed fmt build migration migration-new migration-hash test-unit test-integration test-e2e test-e2e-ui docs-screenshots release-check release-check-down edge-up edge-down docs build-css vendor-graphiql build-orbctl push seed-aks seed-aks-dgraph seed-aks-postgres smoke-aks dev-deps
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -130,6 +130,23 @@ fmt: ## Format Go code (gofmt) and the GraphQL schema (prettier, once npm instal
 
 build: fmt ## Format + compile all Go packages
 	@go build ./...
+
+MIGRATE_DEV_DB := orbital_migrate_dev
+
+migration: ## Generate the next PostgreSQL migration from the ent schema (name=<name>; requires: make up)
+	@[ -n "$(name)" ] || { echo "usage: make migration name=<name>"; exit 1; }
+	@# Atlas replays the directory into an empty database, then diffs it against the ent schema.
+	@docker compose -f $(COMPOSE_FILE) exec -T postgres psql -q -U orbital -d orbital \
+		-c "DROP DATABASE IF EXISTS $(MIGRATE_DEV_DB);" -c "CREATE DATABASE $(MIGRATE_DEV_DB);"
+	MIGRATE_DEV_URL="postgres://orbital:orbital-local-dev-secret@localhost:5432/$(MIGRATE_DEV_DB)?sslmode=disable" \
+		go run -mod=mod ./ent/migrate/main.go diff $(name)
+
+migration-new: ## Create an empty PostgreSQL migration for hand-written SQL (name=<name>)
+	@[ -n "$(name)" ] || { echo "usage: make migration-new name=<name>"; exit 1; }
+	go run -mod=mod ./ent/migrate/main.go new $(name)
+
+migration-hash: ## Rehash ent/migrate/migrations/atlas.sum after editing a migration
+	go run -mod=mod ./ent/migrate/main.go hash
 
 test-unit: ## Run unit tests with coverage summary (no external services required)
 	@echo "Running unit tests..."

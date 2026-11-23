@@ -30,6 +30,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/armada/orbital/ent"
 	orbitaldb "github.com/armada/orbital/internal/db"
+	"github.com/armada/orbital/internal/migration"
 	_ "github.com/lib/pq"
 )
 
@@ -61,6 +62,17 @@ func freshDatabase(t *testing.T, name string) string {
 	return fmt.Sprintf(raceDBFmt, name)
 }
 
+// runMigrate runs the migration the way `orbital migrate` and server start do.
+func runMigrate(ctx context.Context, dsn string, raw *sql.DB, client *ent.Client, timeout time.Duration) error {
+	return migration.Run(ctx, migration.Config{
+		DB:          raw,
+		OpenDB:      func() (*sql.DB, error) { return sql.Open("postgres", dsn) },
+		Ent:         client,
+		LockTimeout: timeout,
+		Logger:      quietLogger(),
+	})
+}
+
 func openClient(t *testing.T, dsn string) (*sql.DB, *ent.Client) {
 	t.Helper()
 	raw, err := sql.Open("postgres", dsn)
@@ -90,7 +102,7 @@ func TestMigrate_FreshInstallAtTwoReplicasBothSucceed(t *testing.T) {
 		go func(i int, raw *sql.DB, client *ent.Client) {
 			defer wg.Done()
 			<-start
-			errs[i] = orbitaldb.Migrate(context.Background(), raw, client, time.Minute, quietLogger())
+			errs[i] = runMigrate(context.Background(), dsn, raw, client, time.Minute)
 		}(i, raw, client)
 	}
 	close(start)
@@ -142,7 +154,7 @@ func TestMigrate_ReplicaThatLosesTheLockStillEndsUpMigrated(t *testing.T) {
 	}()
 
 	raw, client := openClient(t, dsn)
-	if err := orbitaldb.Migrate(ctx, raw, client, 30*time.Second, quietLogger()); err != nil {
+	if err := runMigrate(ctx, dsn, raw, client, 30*time.Second); err != nil {
 		t.Fatalf("waiting replica failed to migrate: %v", err)
 	}
 	<-released
@@ -178,7 +190,7 @@ func TestMigrate_TimesOutWithDiagnosticRatherThanHanging(t *testing.T) {
 
 	raw, client := openClient(t, dsn)
 	began := time.Now()
-	err = orbitaldb.Migrate(ctx, raw, client, 2*time.Second, quietLogger())
+	err = runMigrate(ctx, dsn, raw, client, 2*time.Second)
 	elapsed := time.Since(began)
 
 	if err == nil {
@@ -201,14 +213,14 @@ func TestMigrate_ReleasesTheLockSoTheNextStartupIsNotBlocked(t *testing.T) {
 	ctx := context.Background()
 
 	raw, client := openClient(t, dsn)
-	if err := orbitaldb.Migrate(ctx, raw, client, time.Minute, quietLogger()); err != nil {
+	if err := runMigrate(ctx, dsn, raw, client, time.Minute); err != nil {
 		t.Fatalf("first migration: %v", err)
 	}
 
 	// A second startup against the already-migrated database must not wait.
 	raw2, client2 := openClient(t, dsn)
 	began := time.Now()
-	if err := orbitaldb.Migrate(ctx, raw2, client2, 3*time.Second, quietLogger()); err != nil {
+	if err := runMigrate(ctx, dsn, raw2, client2, 3*time.Second); err != nil {
 		t.Fatalf("second startup was blocked by a leaked lock: %v", err)
 	}
 	if elapsed := time.Since(began); elapsed > 2*time.Second {

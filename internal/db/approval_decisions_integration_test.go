@@ -24,7 +24,7 @@ func migrated(t *testing.T, name string) (string, *ent.Client) {
 	t.Helper()
 	dsn := freshDatabase(t, name)
 	raw, client := openClient(t, dsn)
-	if err := orbitaldb.Migrate(context.Background(), raw, client, time.Minute, quietLogger()); err != nil {
+	if err := runMigrate(context.Background(), dsn, raw, client, time.Minute); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return dsn, client
@@ -86,10 +86,15 @@ func TestAuditGuard_ApprovalDecisionsCannotBeUpdatedOrDeleted(t *testing.T) {
 }
 
 // Item 6: approvals that existed before the history are copied into it once,
-// field for field, and a restart copies nothing more.
+// field for field, and a restart copies nothing more. The copy runs when a
+// database from before versioned migrations is baselined.
 func TestBackfillApprovalDecisions_CopiesExistingDecisionsOnce(t *testing.T) {
 	ctx := context.Background()
-	dsn, client := migrated(t, "orbital_backfill_decisions")
+	dsn := freshDatabase(t, "orbital_backfill_decisions")
+	_, client := openClient(t, dsn)
+	if err := client.Schema.Create(ctx); err != nil {
+		t.Fatalf("build a pre-migrations install: %v", err)
+	}
 	req := seedRequest(t, client)
 
 	// Pre-upgrade state: current decisions with no history behind them.
@@ -106,7 +111,7 @@ func TestBackfillApprovalDecisions_CopiesExistingDecisionsOnce(t *testing.T) {
 	}
 
 	raw, _ := openClient(t, dsn)
-	if err := orbitaldb.Migrate(ctx, raw, client, time.Minute, quietLogger()); err != nil {
+	if err := runMigrate(ctx, dsn, raw, client, time.Minute); err != nil {
 		t.Fatalf("migrate (upgrade): %v", err)
 	}
 	current := client.Approval.Query().AllX(ctx)
@@ -132,7 +137,7 @@ func TestBackfillApprovalDecisions_CopiesExistingDecisionsOnce(t *testing.T) {
 	}
 
 	// A restart is a no-op.
-	if err := orbitaldb.Migrate(ctx, raw, client, time.Minute, quietLogger()); err != nil {
+	if err := runMigrate(ctx, dsn, raw, client, time.Minute); err != nil {
 		t.Fatalf("migrate (restart): %v", err)
 	}
 	if n := client.ApprovalDecision.Query().CountX(ctx); n != len(current) {

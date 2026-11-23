@@ -27,7 +27,7 @@ func seedAuditEvent(t *testing.T, dsn string) uuid.UUID {
 	t.Helper()
 	raw, client := openClient(t, dsn)
 	ctx := context.Background()
-	if err := orbitaldb.Migrate(ctx, raw, client, time.Minute, quietLogger()); err != nil {
+	if err := runMigrate(ctx, dsn, raw, client, time.Minute); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if err := orbitaldb.InstallAuditGuard(ctx, raw); err != nil {

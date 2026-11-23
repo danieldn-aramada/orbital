@@ -34,6 +34,22 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 ### Added
 
+- **`orbital migrate` brings PostgreSQL and the DGraph schema up to date on
+  deploy, so a schema bump no longer needs a hand-run `/admin/schema` apply.**
+  Run it as the new pre-deploy Job (`deploy/base/migrate/`), or let server start
+  run it (`ORBITAL_STARTUP_MIGRATION_ENABLED`, default `true`). PostgreSQL now
+  uses versioned migration files in place of ent's auto-migration. The DGraph
+  schema is applied when it differs from DGraph's, and the version is recorded
+  in DGraph; an image older than that version leaves DGraph alone, so a
+  rollback is safe. Removing a type removes it from the API; its data stays.
+  The log says whether it was applied, already current, not downgraded, or
+  refused, with DGraph's HTTP status and reason. Every migration log line
+  carries `logger=migrator`, so it can be filtered. A DGraph failure fails the Job, but never
+  stops the server. Data copies for renames are still manual. See
+  `docs/reference/MIGRATIONS.md`.
+  **Upgrade through this release:** it adopts an existing PostgreSQL database
+  automatically, and later releases refuse a database that skipped it.
+
 - **Schema v25:** `Server.coreCount`, `gpuCount`, `totalMemoryGiB`,
   `primaryIPv4`; `NetworkDevice.uHeight`; `Rack.ordinal`. Apply v25; nothing to copy.
 
