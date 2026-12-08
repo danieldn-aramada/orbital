@@ -335,6 +335,11 @@ type IdracSettings implements ConfigItem {
   racadmEnabled: Boolean
 
   """
+  Whether the iDRAC's SNMP agent is enabled.
+  """
+  snmpAgentEnabled: Boolean
+
+  """
   The server the settings apply to.
   """
   server: Server!
