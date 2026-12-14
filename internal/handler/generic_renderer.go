@@ -103,19 +103,11 @@ func (g *GenericRenderer) WithRowCap(max int, setting string) *GenericRenderer {
 	return g
 }
 
-// DefaultEditorMaxMembers is the fallback when no cap is configured. See
-// config.EditorMaxMembers for why it is a judgement rather than a measurement.
-const DefaultEditorMaxMembers = 20
-
 // WithEditorMemberCap sets how many members of one editable list the editor
-// renders writable. A value <= 0 falls back to the default, so a caller that
-// forgets this never serves an editor with no members in it.
+// renders writable. A value <= 0 renders every member.
 func (g *GenericRenderer) WithEditorMemberCap(max int, setting string) *GenericRenderer {
 	g.editorCapSetting = setting
 	g.editorMaxMembers = max
-	if max <= 0 {
-		g.editorMaxMembers = DefaultEditorMaxMembers
-	}
 	return g
 }
 
@@ -799,11 +791,8 @@ func (g *GenericRenderer) attachGenericEditor(c echo.Context, data *page.Generic
 			continue
 		}
 		cap := g.editorMaxMembers
-		if cap <= 0 {
-			cap = DefaultEditorMaxMembers
-		}
 		shown := rows
-		if len(shown) > cap {
+		if cap > 0 && len(shown) > cap {
 			shown = shown[:cap]
 			data.EditorOmitted = append(data.EditorOmitted, page.EditorOmission{
 				Label: mv.Label, Omitted: len(rows) - cap, Of: len(rows), Setting: g.editorCapSetting,
@@ -850,7 +839,7 @@ func (g *GenericRenderer) attachGenericEditor(c echo.Context, data *page.Generic
 		if refType == "" {
 			continue
 		}
-		opts, err := createOptions(c.Request().Context(), g.dgraphURL, refType, namespaceOf(orbID))
+		opts, err := createOptions(c.Request().Context(), g.dgraphURL, byType[refType], namespaceOf(orbID))
 		if err != nil {
 			g.logger.Warn("generic editor: load relation options", "type", v.Type, "field", f, "err", err)
 			continue
@@ -943,7 +932,8 @@ func (g *GenericRenderer) memberLists(c echo.Context, vs configitems.ViewSet, v 
 		owned := mv.Slug == "" && !mv.IsInterface
 		ml := component.EditMemberList{
 			Field: m.Field, Label: g.fieldLabeller(vs, v.Type)(m.Field), RowKind: m.Type,
-			PreviewURL: "/" + data.ListSlug + "/" + url.PathEscape(orbID) + "/delete-preview",
+			PayloadField: g.fields.Meta(m.Type).PayloadField,
+			PreviewURL:   "/" + data.ListSlug + "/" + url.PathEscape(orbID) + "/delete-preview",
 		}
 		// Delete is offered only where Add is. A row the form cannot create, such
 		// as a port whose identity depends on which owner it has, comes from
@@ -962,13 +952,9 @@ func (g *GenericRenderer) memberLists(c echo.Context, vs configitems.ViewSet, v 
 			}
 		}
 
-		rels := g.rowRelationChoices(c, vs, m, mv, ns)
+		rels := g.rowRelationChoices(c, vs, m, mv, byType, ns)
 		rows, _ := entity[m.Field].([]any)
-		cap := g.editorMaxMembers
-		if cap <= 0 {
-			cap = DefaultEditorMaxMembers
-		}
-		if len(rows) > cap {
+		if cap := g.editorMaxMembers; cap > 0 && len(rows) > cap {
 			rows = rows[:cap]
 		}
 		for _, r := range rows {
@@ -1002,7 +988,7 @@ func (g *GenericRenderer) memberLists(c echo.Context, vs configitems.ViewSet, v 
 // rowRelationChoices are list member m's editable single references, with the
 // existing nodes in ns to choose from. The edge back to the parent is identity,
 // never offered. A load failure drops that reference, never the editor.
-func (g *GenericRenderer) rowRelationChoices(c echo.Context, vs configitems.ViewSet, m configitems.ViewTab, mv configitems.View, ns string) []component.EditRowRelation {
+func (g *GenericRenderer) rowRelationChoices(c echo.Context, vs configitems.ViewSet, m configitems.ViewTab, mv configitems.View, byType map[string]configitems.View, ns string) []component.EditRowRelation {
 	var out []component.EditRowRelation
 	info := g.fields.Meta(m.Type)
 	for _, f := range mv.EditableRefs {
@@ -1010,7 +996,7 @@ func (g *GenericRenderer) rowRelationChoices(c echo.Context, vs configitems.View
 		if refType == "" || f == m.ParentEdge {
 			continue
 		}
-		opts, err := createOptions(c.Request().Context(), g.dgraphURL, refType, ns)
+		opts, err := createOptions(c.Request().Context(), g.dgraphURL, byType[refType], ns)
 		if err != nil {
 			g.logger.Warn("generic editor: load row relation options", "type", m.Type, "field", f, "err", err)
 			continue

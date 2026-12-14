@@ -78,7 +78,8 @@ Prefix. See docs/playbooks/add-configitem.md.
         <div data-edit-new-rows="{{$ml.Field}}"></div>
         {{- range $row := $ml.Rows}}
         <div class="box p-3 mb-2" data-edit-member-row data-row-orb-id="{{$row.OrbID}}"
-             data-row-kind="{{$ml.RowKind}}" data-row-version="{{$row.Version}}">
+             data-row-kind="{{$ml.RowKind}}" data-row-version="{{$row.Version}}"
+             data-row-payload-field="{{$ml.PayloadField}}">
           <div class="is-flex is-justify-content-space-between is-align-items-center">
             <p class="is-size-7 has-text-weight-semibold">{{with $row.Name}}{{.}}{{else}}{{$row.OrbID}}{{end}}</p>
             {{- if $ml.CanRemove}}

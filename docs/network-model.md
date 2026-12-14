@@ -32,7 +32,6 @@ Two layers, held strictly apart:
 **Deliberately NOT modeled:**
 
 - **`NetworkSwitchMember` (VC/FPC)** — no vendor-agnostic convention exists (Juniper VC / Cisco StackWise / Arista MLAG are all vendor-specific), Redfish doesn't model switches, and VC-vs-modular-chassis failure domains are **unverifiable** from server-side data. The FPC signal survives losslessly inside `connectedNetworkDevicePort` (`"xe-1/0/28"`); parse it at query time if a redundancy check ever needs it.
-- **Switch-port nodes** — the remote port is a string label on `NetworkInterface`, not a node. Blast radius traverses `NetworkDevice → NetworkInterface → Server` without them.
 - **IPAM, cable inventory, NPAR** — deferred. NPAR is a documented future extension (insert a Redfish `NetworkDeviceFunction` level between port and its functions if partitioning is ever enabled; capable but not enabled on examined hardware).
 - **`MACAddress` as a node** (settled 2026-08-11) — a MAC is an intrinsic 1:1 attribute of its interface (burned-in, no roles, no other referrers), so it's an **indexed field** (`macAddress @search`), not a node. Contrast `IPAddress`, which *is* a node because many config items reference one reassignable, role-bearing IP — *fan-out* justifies a node; uniqueness alone does not. The cross-source join is a seed-time field-match, not a graph hop. Promote later only if multi/reassignable MACs per interface appear (NetBox 4.2+ pattern).
 
@@ -188,7 +187,7 @@ As seed GraphQL (edges are nested `orbId` refs — create the LAG before its mem
 
 **Schema (landed in v5, applies clean).** The chain `NetworkDevice ↔ NetworkInterface ↔(cable)↔ NetworkInterface ↔ NetworkAdapter ↔ Server`:
 - `NetworkInterface.server` relaxed `Server!`→optional; `+networkDevice: NetworkDevice` (a switch owns its ports); `+NetworkDevice.networkInterfaces` inverse. **Owner = `server` XOR `networkDevice`** — DGraph can't enforce XOR, so it's app-checked.
-- `+NetworkInterface.connectedNetworkInterface: NetworkInterface` — the **canonical** cabling model (both ends real ports; set on both ends); works for server-NIC↔switch AND switch↔switch. `connectedNetworkDevice`(+string) stays **transitionally** (what the server-side seed populates today; derivable via `connectedNetworkInterface.networkDevice`; retired once switch ports are seeded).
+- `+NetworkInterface.connectedNetworkInterface: NetworkInterface` — the **canonical** cabling model (both ends real ports; set on both ends); works for server-NIC↔switch AND switch↔switch. `connectedNetworkDevice`(+string) was the transitional form. **v24 (2026-12-13) finished it:** switch ports seeded, every cable moved to `connectedNetworkInterface`, which is now its own `@hasInverse` (write one end, DGraph sets the other). The old pair is superseded and no longer written.
 - **Reuse, not a new node** — one `NetworkInterface` concept for both sides; LAG (`lag`/`lagMembers`) works on the switch side for free.
 
 **Decisions (orbital owns the contract — settled):**

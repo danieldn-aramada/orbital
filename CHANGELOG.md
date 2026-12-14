@@ -35,9 +35,10 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 ### Added
 
 - **Ports can be added, edited and deleted from a server's or a switch's edit
-  form.** A new port takes its name, MAC and cable; an existing one's cable is
-  re-pointed with a switch picker, or unplugged with `— none —`. Deleting a
-  port shows what it removes first and never deletes the server or switch.
+  form.** A new port takes its name, MAC and cable; a cable is re-pointed by
+  picking the port at the other end, from either device, or unplugged with
+  `— none —`. Deleting a port shows what it removes first and never deletes the
+  server or switch.
 
 - **`IdracSettings.snmpAgentEnabled` sets whether a server's iDRAC SNMP agent
   is on.** A nullable Boolean beside the other iDRAC toggles; the create form
@@ -74,6 +75,19 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 - **Server and NetworkDevice names can be edited and set at create.** `name` is
   now editable by default. It stays frozen after create on types whose orbId is
   built from it (DataCenter, Rack, clusters, nodes, NICs, ports, storage).
+
+### Changed
+
+- **A cable links two ports (schema v24).** `connectedNetworkInterface` points
+  at the switch's own port record, and DGraph keeps both ends in step: write
+  one end, the other follows, and re-cabling clears the old partner.
+  `connectedNetworkDevice` and `connectedNetworkDevicePort` are superseded and
+  no longer edited. **Deploy step:** apply v24, then move existing cables (see
+  `docs/reference/DGRAPH.md` § v24). A switch's Ports tab now shows each
+  cable's far end, and its Connections tab is gone.
+
+- **The edit form shows every member of a list.** `ORBITAL_EDITOR_MAX_MEMBERS`
+  defaulted to 20, which hid most of a switch's ports; it now caps only when set.
 
 ### Fixed
 

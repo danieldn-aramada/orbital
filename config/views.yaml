@@ -74,7 +74,7 @@
 # declaring only the pages or types it changes. Copying this whole file into an
 # overlay freezes that deployment at today's shape, forever.
 
-schemaVersion: v23
+schemaVersion: v24
 
 # FIELD LABELS — the stored field name on the left, the text the UI shows on
 # the right. A field NOT listed shows its RAW name (`firmwareRepository`): the
@@ -123,6 +123,7 @@ pages:
 
   NetworkDevice:
     menuWeight: 40
+    hide: [networkInterfaceConnectedNetworkDevice]
     subgraph:
       - { path: networkInterfaces, editable: true }
 
@@ -224,7 +225,6 @@ types:
       serialNumber: { createOnly: true }
       rack: { editable: true }
       virtualChassis: { editable: true }
-      networkInterfaceConnectedNetworkDevice: { label: Connections }
       networkInterfaces: { label: Ports }
       face: { tableHidden: true }
       platform: { tableHidden: true }
@@ -234,16 +234,18 @@ types:
 
   NetworkInterface:
     columns:
-      - server
       - networkAdapter
-      - connectedNetworkDevice
-      - server.kubernetesNodes.cluster.name
-      - server.kubernetesNodes.role
-      - server.kubernetesNodes.gpu
+      - connectedNetworkInterface.name
+      - connectedNetworkInterface.server.name
+      - connectedNetworkInterface.networkDevice.name
+      - connectedNetworkInterface.server.kubernetesNodes.cluster.name
+      - connectedNetworkInterface.server.kubernetesNodes.role
+      - connectedNetworkInterface.server.kubernetesNodes.gpu
     fields:
       name: { createOnly: true }
-      connectedNetworkDevice: { editable: true }
-      connectedNetworkDevicePort: { editable: true }
+      connectedNetworkInterface: { editable: true }
+      connectedNetworkDevice: { editable: false }
+      connectedNetworkDevicePort: { editable: false, tableHidden: true }
       linkSpeedMbps: { editable: false }
       macAddress: { createOnly: true }
       mgmtOnly: { editable: false, tableHidden: true }

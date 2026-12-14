@@ -102,11 +102,14 @@ type EditRelation struct {
 // of its own are also added (CanAdd) and deleted (CanRemove) here, when the form
 // can create them.
 type EditMemberList struct {
-	Field     string
-	Label     string
-	RowKind   string
-	CanAdd    bool
-	CanRemove bool
+	Field   string
+	Label   string
+	RowKind string
+	// PayloadField is RowKind's update payload field, for saving a row whose
+	// only change is a link and which so has no target in the JSON tree.
+	PayloadField string
+	CanAdd       bool
+	CanRemove    bool
 	// PreviewURL is the parent page's delete preview, which takes ?member= to
 	// name what deleting one row removes.
 	PreviewURL string

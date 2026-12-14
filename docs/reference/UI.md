@@ -33,9 +33,11 @@ Read this before: Go template changes, HTMX interactions, JavaScript, CSS/SCSS, 
     never added or deleted. A type with several orbId patterns is creatable under a parent when exactly one
     pattern is built from that parent: a port under its server (`{server.serviceTag}`) or its switch.
 - **`ORBITAL_EDITOR_MAX_MEMBERS` caps how many members of one list are EDITABLE, and the cap is stated.**
-  *(2026-10-13, default 20.)* The notice names the setting, because a reader who finds their member missing
+  *(2026-10-13; default no cap since 2026-12-13, when 20 hid most of a switch's ports.)* The notice names the setting, because a reader who finds their member missing
   needs to know which knob returns it. Capping the editor never hides data — the read-only tab still shows
   every member.
+- **A picker names a row by its owner when its orbId is built from one** *(2026-12-13)*: `r10-u02 · NIC.Slot.6-2`,
+  because a port's own name repeats on every server.
 - **A parent's create form may create its list children in the SAME nested mutation.** *(2026-10-13.)*
   ⚠️ **Never `addParent` then `addChild`** — two mutations are two transactions and the first stays
   committed when the second fails (proven against DGraph 2026-10-13). ⚠️ A repeating row's orbId template

@@ -158,10 +158,9 @@ test('a relationship table shows the child type\'s computed columns', async ({ p
 // did NOT cover: a network device's connected ports, showing what each cabled
 // server does in its Kubernetes cluster.
 //
-// The bespoke page emitted one row per SERVER. The generic page emits one row
-// per NetworkInterface, with the server as a link — so the declaration lives on
-// NetworkInterface and reaches through `server.kubernetesNodes.…`, which is why
-// the path limit had to be four segments rather than the three I first set.
+// The Ports tab emits one row per switch port and reaches the cabled server
+// through `connectedNetworkInterface.server.kubernetesNodes.…`, declared as
+// NetworkInterface columns.
 //
 // Asserted on the NETWORK DEVICE page specifically. The earlier version of this
 // coverage asserted on the data centre page instead, which passes without
@@ -171,10 +170,10 @@ test('a network device shows what its connected servers do', async ({ page }) =>
   await expect(page.getByTestId('generic-fields')).toBeVisible({ timeout: 15_000 });
   await openAllDetailPanels(page);
 
-  const conns = page.getByTestId('generic-tab').filter({ hasText: 'Connections' }).first();
+  const conns = page.getByTestId('generic-tab').filter({ hasText: 'Ports' }).first();
   const headers = await conns.locator('thead th').allInnerTexts();
   for (const h of ['server', 'cluster', 'role', 'gpu']) {
-    expect(headers, `Connections must carry ${h}`).toContain(h);
+    expect(headers, `Ports must carry ${h}`).toContain(h);
   }
 
   // At least one row has a real cluster — headers over universally empty cells

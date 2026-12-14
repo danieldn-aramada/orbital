@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +41,24 @@ func TestGenericDetailQuerySelectsMetaFields(t *testing.T) {
 		if n := strings.Count(q, " "+f+" "); n > 1 {
 			t.Errorf("field %q selected %d times, want 1: %s", f, n, q)
 		}
+	}
+}
+
+// A row's picker preselects its stored link, so the detail query fetches every
+// editable link on a member row, not only those that are also columns.
+func TestGenericDetailQuerySelectsMemberEditableRefs(t *testing.T) {
+	port := configitems.View{Type: "NetworkInterface", EditableRefs: []string{"connectedNetworkInterface"},
+		Relations: map[string]string{"connectedNetworkInterface": "NetworkInterface"}}
+	srv := configitems.View{Type: "Server", Relationships: []configitems.ViewTab{{Field: "networkInterfaces", Type: "NetworkInterface", IsList: true}}}
+	viewOf := func(t string) configitems.View {
+		if t == "NetworkInterface" {
+			return port
+		}
+		return configitems.View{Type: t}
+	}
+	q := genericDetailQuery(srv, viewOf, func(string) []string { return nil }, func(string) []configitems.ViewRefColumn { return nil }, "colo:server-1")
+	if !regexp.MustCompile(`networkInterfaces \{[^}]*connectedNetworkInterface \{[^}]*orbId`).MatchString(q) {
+		t.Errorf("member rows do not select their editable link's orbId: %s", q)
 	}
 }
 
@@ -662,6 +681,38 @@ func TestRepeatingChildOrbIDTemplate_PicksThePatternBuiltFromTheParent(t *testin
 		t.Run(tc.name, func(t *testing.T) {
 			if got := repeatingChildOrbIDTemplate(tc.child, tc.parent); got != tc.want {
 				t.Errorf("repeatingChildOrbIDTemplate = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// An option is named by the owners its orbId is built from; a type with no
+// owner in its pattern keeps its bare name.
+func TestOwnerEdges(t *testing.T) {
+	pat := func(raw string) configitems.OrbIDPattern {
+		p, err := configitems.ParseOrbIDPattern(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, tc := range []struct {
+		name     string
+		patterns []string
+		want     []string
+	}{
+		{"a port: server or switch", []string{"{type}-{server.serviceTag}-{name}", "{type}-{networkDevice.serialNumber}-{name}"}, []string{"server", "networkDevice"}},
+		{"no owner", []string{"{type}-{name}"}, nil},
+		{"one owner, two of its fields", []string{"{type}-{server.serviceTag}-{server.name}"}, []string{"server"}},
+		{"no pattern", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := configitems.View{}
+			for _, raw := range tc.patterns {
+				v.OrbIDPattern = append(v.OrbIDPattern, pat(raw))
+			}
+			if got := ownerEdges(v); !slices.Equal(got, tc.want) {
+				t.Errorf("ownerEdges = %v, want %v", got, tc.want)
 			}
 		})
 	}

@@ -165,6 +165,17 @@ function relationEdits(modal) {
   return { set, remove }
 }
 
+// rowTarget is a list row's save target. A row whose only editable part is a
+// link has no entry in the JSON tree's targets, so it is described from its own
+// markup instead of being skipped.
+function rowTarget(modal, targets, orbId) {
+  const t = targets.find(x => x.orbId === orbId)
+  if (t) return t
+  const row = [...modal.querySelectorAll('[data-edit-member-row]')].find(r => r.dataset.rowOrbId === orbId)
+  if (!row || !row.dataset.rowPayloadField) return null
+  return { kind: row.dataset.rowKind, orbId, payloadField: row.dataset.rowPayloadField, version: Number(row.dataset.rowVersion) || 0 }
+}
+
 // rowRelationEdits returns each list row's changed reference selects, keyed by
 // the row's orbId, as the set/remove of that row's own update.
 function rowRelationEdits(modal) {
@@ -1339,7 +1350,7 @@ export function initConfigItemEditor({
 
     // Rows whose only change is a re-pointed edge.
     for (const [orbId, rel] of Object.entries(rowRelEdits)) {
-      const t = targets.find(x => x.orbId === orbId)
+      const t = rowTarget(modal, targets, orbId)
       if (!t) continue
       push(buildUpdateCall({
         kind: t.kind, orbId, payloadField: t.payloadField,
@@ -1413,7 +1424,7 @@ export function initConfigItemEditor({
         return false
       }
     }
-    const refOnly = Object.keys(rowRelEdits).map(id => targets.find(t => t.orbId === id)).filter(Boolean)
+    const refOnly = Object.keys(rowRelEdits).map(id => rowTarget(modal, targets, id)).filter(Boolean)
       .map(t => ({ orbId: t.orbId, kind: t.kind, version: t.version }))
     const stale = await staleTargets(changes, rootSet !== null, rootTarget, reloadOrbId, [...members.deletes, ...refOnly])
     if (stale === null) {

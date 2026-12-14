@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -316,7 +317,7 @@ func createRelations(
 		if _, isConfigItem := byType[f.TypeName]; !isConfigItem {
 			continue
 		}
-		opts, err := createOptions(ctx, dgraphURL, f.TypeName, "")
+		opts, err := createOptions(ctx, dgraphURL, byType[f.TypeName], "")
 		if err != nil {
 			return nil, fmt.Errorf("Orbital could not load the %s options, so it cannot offer a create form: %w", labeller(f.Name), err)
 		}
@@ -343,7 +344,7 @@ func createRelations(
 				rel.SetJSON = string(b)
 			}
 		} else {
-			opts, err := createOptions(ctx, dgraphURL, r.Type, "")
+			opts, err := createOptions(ctx, dgraphURL, byType[r.Type], "")
 			if err != nil {
 				return nil, fmt.Errorf("Orbital could not load the %s options, so it cannot offer a create form: %w", labeller(r.Field), err)
 			}
@@ -410,7 +411,7 @@ func repeatingRowForm(
 		if r.Field == m.ParentEdge || r.KeyField != "" {
 			continue
 		}
-		opts, err := createOptions(ctx, dgraphURL, r.Type, "")
+		opts, err := createOptions(ctx, dgraphURL, byType[r.Type], "")
 		if err != nil {
 			return nil, fmt.Errorf("Orbital could not load the %s options, so it cannot offer a create form: %w", childLabel(r.Field), err)
 		}
@@ -440,13 +441,21 @@ func repeatingRowForm(
 // createOptions lists existing nodes choosable as the far end of a reference.
 // `namespace` scopes it; a CREATE passes "" because the namespace is derived
 // from the parent being chosen and is not known yet.
-func createOptions(ctx context.Context, dgraphURL, typeName, namespace string) ([]page.CreateOption, error) {
+//
+// A type whose identity is built from an owner is named by that owner too:
+// "r10-u02 · NIC.Slot.6-2", since NIC.Slot.6-2 is on every server.
+func createOptions(ctx context.Context, dgraphURL string, ref configitems.View, namespace string) ([]page.CreateOption, error) {
 	const cap = 500
 	filter := ""
 	if namespace != "" {
 		filter = fmt.Sprintf("filter: { namespace: { eq: %q } }, ", namespace)
 	}
-	q := fmt.Sprintf("{ q: query%s(%sfirst: %d, order: { asc: orbId }) { orbId name namespace } }", typeName, filter, cap)
+	owners := ownerEdges(ref)
+	sel := "orbId name namespace"
+	for _, o := range owners {
+		sel += " " + o + " { ... on ConfigItem { name } }"
+	}
+	q := fmt.Sprintf("{ q: query%s(%sfirst: %d, order: { asc: orbId }) { %s } }", ref.Type, filter, cap, sel)
 	raw, err := runGraphQL(ctx, dgraphURL, q, "q")
 	if err != nil {
 		return nil, err
@@ -466,9 +475,35 @@ func createOptions(ctx context.Context, dgraphURL, typeName, namespace string) (
 		if name == "" {
 			name = orbID
 		}
+		for _, o := range owners {
+			if owner, _ := m[o].(map[string]any); owner != nil {
+				if on, _ := owner["name"].(string); on != "" {
+					name = on + " · " + name
+					break
+				}
+			}
+		}
 		out = append(out, page.CreateOption{OrbID: orbID, Name: name, Namespace: ns})
 	}
+	if len(owners) > 0 {
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	}
 	return out, nil
+}
+
+// ownerEdges are the relationships a type's orbId patterns are built from, such
+// as a port's server and switch.
+func ownerEdges(v configitems.View) []string {
+	var out []string
+	for _, p := range v.OrbIDPattern {
+		for _, seg := range strings.Split(p.Raw, "{")[1:] {
+			body, _, _ := strings.Cut(seg, "}")
+			if edge, _, ok := strings.Cut(body, "."); ok && !slices.Contains(out, edge) {
+				out = append(out, edge)
+			}
+		}
+	}
+	return out
 }
 
 // childOrbIDTemplate rewrites a contained child's orbIdPattern against its

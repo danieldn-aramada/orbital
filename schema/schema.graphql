@@ -650,17 +650,20 @@ type NetworkInterface implements ConfigItem {
   networkAdapter: NetworkAdapter
 
   """
-  The port at the other end of the cable. Set on both ends.
+  The port at the other end of the cable. Setting either end sets both, and
+  re-cabling one end clears the port it was plugged into.
   """
-  connectedNetworkInterface: NetworkInterface
+  connectedNetworkInterface: NetworkInterface @hasInverse(field: connectedNetworkInterface)
 
   """
   The network device at the other end of the cable.
+  Superseded by `connectedNetworkInterface`.
   """
   connectedNetworkDevice: NetworkDevice
 
   """
   The label of the port at the other end of the cable, e.g. `xe-1/0/28`.
+  Superseded by `connectedNetworkInterface`.
   """
   connectedNetworkDevicePort: String
 

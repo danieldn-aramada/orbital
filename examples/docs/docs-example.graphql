@@ -74,16 +74,12 @@ mutation DocsExample {
       namespace: "docs-example", version: 1, createdBy: "admin@example.com", createdAt: "2026-10-15T00:00:00Z",
       server: { orbId: "docs-example:server-DOCS001", version: 1 },
       networkAdapter: { orbId: "docs-example:networkadapter-DOCS001-NIC.Integrated.1", version: 1 },
-      connectedNetworkInterface: { orbId: "docs-example:networkinterface-DOCSSW01-xe-0/0/1", version: 1 },
-      connectedNetworkDevice: { orbId: "docs-example:networkdevice-DOCSSW01", version: 1 },
-      connectedNetworkDevicePort: "xe-0/0/1" }
+      connectedNetworkInterface: { orbId: "docs-example:networkinterface-DOCSSW01-xe-0/0/1", version: 1 } }
     { orbId: "docs-example:networkinterface-DOCS002-NIC.Integrated.1-1-1", name: "NIC.Integrated.1-1-1", portType: "Ethernet", linkSpeedMbps: 25000, macAddress: "02:00:00:00:02:01",
       namespace: "docs-example", version: 1, createdBy: "admin@example.com", createdAt: "2026-10-15T00:00:00Z",
       server: { orbId: "docs-example:server-DOCS002", version: 1 },
       networkAdapter: { orbId: "docs-example:networkadapter-DOCS002-NIC.Integrated.1", version: 1 },
-      connectedNetworkInterface: { orbId: "docs-example:networkinterface-DOCSSW01-xe-0/0/2", version: 1 },
-      connectedNetworkDevice: { orbId: "docs-example:networkdevice-DOCSSW01", version: 1 },
-      connectedNetworkDevicePort: "xe-0/0/2" }
+      connectedNetworkInterface: { orbId: "docs-example:networkinterface-DOCSSW01-xe-0/0/2", version: 1 } }
   ], upsert: true) { numUids }
 
   # Nodes and the backup are written from the cluster's side: their edge back

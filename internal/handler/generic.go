@@ -157,6 +157,10 @@ func subgraphTreeSelection(n *configitems.PathNode, parent configitems.View, vie
 			for _, rc := range refColumns(cv.Type) {
 				inner += " " + rc.Field + " { " + idNameSel(viewOf(rc.Type)) + " }"
 			}
+			// The row's pickers preselect the stored link, whether or not it is also a column.
+			for _, f := range cv.EditableRefs {
+				inner += " " + f + " { " + idNameSel(viewOf(cv.Relations[f])) + " }"
+			}
 			inner += columnSelection(cv)
 		}
 		inner += subgraphTreeSelection(c, cv, viewOf, display, refColumns)
