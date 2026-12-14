@@ -74,7 +74,7 @@
 # declaring only the pages or types it changes. Copying this whole file into an
 # overlay freezes that deployment at today's shape, forever.
 
-schemaVersion: v24
+schemaVersion: v25
 
 # FIELD LABELS — the stored field name on the left, the text the UI shows on
 # the right. A field NOT listed shows its RAW name (`firmwareRepository`): the
@@ -271,6 +271,7 @@ types:
       serviceTag: { createOnly: true }
       rack: { editable: true }
       oobIP: { editable: true, createRequired: true, createSet: { role: oob } }
+      primaryIPv4: { editable: true }
       oobMAC: { tableHidden: true }
       manufacturer: { tableHidden: true, createDefault: Dell }
       model: { createDefault: PowerEdge R450 }
@@ -311,6 +312,7 @@ types:
 canonicalParent:
   IPAddress:
     - { type: Server, field: serverOobIP, down: oobIP }
+    - { type: Server, field: serverPrimaryIPv4, down: primaryIPv4 }
     - { type: KubernetesNode, field: kubernetesNodeIPv4, down: ipv4 }
     - { type: KubernetesCluster, field: kubernetesClusterControlPlaneEndpoint, down: controlPlaneEndpoint }
     - { type: EksaKubernetesCluster, field: eksaKubernetesClusterTinkerbellIP, down: tinkerbellIP }

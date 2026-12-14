@@ -34,6 +34,9 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 ### Added
 
+- **Schema v25:** `Server.coreCount`, `gpuCount`, `totalMemoryGiB`,
+  `primaryIPv4`; `NetworkDevice.uHeight`; `Rack.ordinal`. Apply v25; nothing to copy.
+
 - **Ports can be added, edited and deleted from a server's or a switch's edit
   form.** A new port takes its name, MAC and cable; a cable is re-pointed by
   picking the port at the other end, from either device, or unplugged with

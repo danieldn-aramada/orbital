@@ -162,6 +162,11 @@ type Rack implements ConfigItem {
   uHeight: Int
 
   """
+  The rack's number in its data center, counted from 1.
+  """
+  ordinal: Int
+
+  """
   The data center the rack is in.
   """
   dataCenter: DataCenter!
@@ -219,6 +224,21 @@ type Server implements ConfigItem {
   How many rack units (U) the server occupies.
   """
   uHeight: Float
+
+  """
+  The number of CPU cores (Redfish `CoreCount`).
+  """
+  coreCount: Int
+
+  """
+  The number of GPUs installed.
+  """
+  gpuCount: Int @search
+
+  """
+  The installed memory in GiB (Redfish `TotalSystemMemoryGiB`).
+  """
+  totalMemoryGiB: Int
 
   """
   The MAC address of the server's management controller (iDRAC or BMC).
@@ -279,6 +299,11 @@ type Server implements ConfigItem {
   The IP address of the server's management controller.
   """
   oobIP: IPAddress @hasInverse(field: serverOobIP)
+
+  """
+  The IP address the server's operating system reports.
+  """
+  primaryIPv4: IPAddress @hasInverse(field: serverPrimaryIPv4)
 }
 
 """
@@ -650,8 +675,7 @@ type NetworkInterface implements ConfigItem {
   networkAdapter: NetworkAdapter
 
   """
-  The port at the other end of the cable. Setting either end sets both, and
-  re-cabling one end clears the port it was plugged into.
+  The port at the other end of the cable. Set on both ends.
   """
   connectedNetworkInterface: NetworkInterface @hasInverse(field: connectedNetworkInterface)
 
@@ -719,6 +743,11 @@ type NetworkDevice implements ConfigItem {
   The device's position in its rack, in rack units.
   """
   rackPosition: Int
+
+  """
+  How many rack units (U) the device occupies.
+  """
+  uHeight: Float
 
   """
   The face of the rack the device is mounted on. One of `front` or `rear`.
@@ -1048,6 +1077,11 @@ type IPAddress implements ConfigItem {
   The server using this as its management address.
   """
   serverOobIP: Server
+
+  """
+  The server using this as its primary address.
+  """
+  serverPrimaryIPv4: Server
 
   """
   The cluster using this as its API server endpoint.
