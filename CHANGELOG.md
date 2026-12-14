@@ -81,6 +81,10 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 ### Changed
 
+- **Schema v26 renames `KubernetesCluster.cfTunnelId` to `cloudflareTunnelId` — breaking.**
+  The name is spelled out like the schema's other fields. After applying v26, copy existing
+  values across on each DGraph (see `docs/reference/DGRAPH.md`); until then it reads as null.
+  Clients querying `cfTunnelId` must switch.
 - **A cable links two ports (schema v24).** `connectedNetworkInterface` points
   at the switch's own port record, and DGraph keeps both ends in step: write
   one end, the other follows, and re-cabling clears the old partner.
