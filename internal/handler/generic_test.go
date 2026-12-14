@@ -628,3 +628,41 @@ func TestBuildCreateForm_EditableReferences(t *testing.T) {
 		t.Errorf("oobIP = %+v, want a required create-or-link input on address", ip)
 	}
 }
+
+// A row added under a parent takes the one pattern built from that parent. A
+// port has two (a server's, a switch's); either parent makes it unambiguous.
+func TestRepeatingChildOrbIDTemplate_PicksThePatternBuiltFromTheParent(t *testing.T) {
+	pat := func(raw string) configitems.OrbIDPattern {
+		p, err := configitems.ParseOrbIDPattern(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	port := configitems.View{Type: "NetworkInterface", OrbIDType: "networkinterface", OrbIDPattern: []configitems.OrbIDPattern{
+		pat("{type}-{server.serviceTag}-{name}"), pat("{type}-{networkDevice.serialNumber}-{name}"),
+	}}
+	rack := configitems.View{Type: "Rack", OrbIDType: "rack", OrbIDPattern: []configitems.OrbIDPattern{pat("{type}-{name}")}}
+	twoFromServer := configitems.View{OrbIDType: "x", OrbIDPattern: []configitems.OrbIDPattern{
+		pat("{type}-{server.serviceTag}-{name}"), pat("{type}-{server.name}-{name}"),
+	}}
+	for _, tc := range []struct {
+		name   string
+		child  configitems.View
+		parent string
+		want   string
+	}{
+		{"port under a server", port, "server", "networkinterface-{parent.serviceTag}-{name}"},
+		{"port under a switch", port, "networkDevice", "networkinterface-{parent.serialNumber}-{name}"},
+		{"port under neither", port, "lag", ""},
+		{"one pattern, not from the parent", rack, "dataCenter", "rack-{name}"},
+		{"two patterns from the same parent", twoFromServer, "server", ""},
+		{"no parent edge", port, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := repeatingChildOrbIDTemplate(tc.child, tc.parent); got != tc.want {
+				t.Errorf("repeatingChildOrbIDTemplate = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

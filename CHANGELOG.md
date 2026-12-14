@@ -34,6 +34,11 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 ### Added
 
+- **Ports can be added, edited and deleted from a server's or a switch's edit
+  form.** A new port takes its name, MAC and cable; an existing one's cable is
+  re-pointed with a switch picker, or unplugged with `— none —`. Deleting a
+  port shows what it removes first and never deletes the server or switch.
+
 - **`IdracSettings.snmpAgentEnabled` sets whether a server's iDRAC SNMP agent
   is on.** A nullable Boolean beside the other iDRAC toggles; the create form
   defaults it to `false`. Existing servers stay null, which the edge leaves
@@ -71,6 +76,11 @@ what changed. GitHub Release bodies are generated from this file, never the othe
   built from it (DataCenter, Rack, clusters, nodes, NICs, ports, storage).
 
 ### Fixed
+
+- **A change request that cleared a link (a cable, a rack) failed to merge, or
+  was marked merged without writing anything.** It now removes the link. A
+  merge that cannot read the current values fails before writing, and an
+  update never recreates a record deleted since the request was opened.
 
 - **Creating an EKS-A cluster offered no `managementCluster` or
   `tinkerbellIP`** once a second cluster type existed. Each type's own

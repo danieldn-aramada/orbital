@@ -943,16 +943,21 @@ func (g *GenericRenderer) memberLists(c echo.Context, vs configitems.ViewSet, v 
 		owned := mv.Slug == "" && !mv.IsInterface
 		ml := component.EditMemberList{
 			Field: m.Field, Label: g.fieldLabeller(vs, v.Type)(m.Field), RowKind: m.Type,
-			CanRemove:  owned,
 			PreviewURL: "/" + data.ListSlug + "/" + url.PathEscape(orbID) + "/delete-preview",
 		}
+		// Delete is offered only where Add is. A row the form cannot create, such
+		// as a port whose identity depends on which owner it has, comes from
+		// elsewhere, so the form edits it but does not manage its membership.
 		if owned {
 			row, err := repeatingRowForm(c.Request().Context(), g.dgraphURL, m, g.fieldLabeller(vs, v.Type), byType,
 				func(t string) func(string) string { return g.fieldLabeller(vs, t) }, g.fields.Meta)
-			if err != nil {
+			switch {
+			case err != nil:
+				// The relation options failed to load; the type is still creatable here.
 				g.logger.Warn("generic editor: no add rows for list member", "type", v.Type, "field", m.Field, "err", err)
-			} else if row != nil && fillParentPlaceholders(row, entity) {
-				ml.CanAdd = true
+				ml.CanRemove = true
+			case row != nil && fillParentPlaceholders(row, entity):
+				ml.CanAdd, ml.CanRemove = true, true
 				data.MemberAddForms = append(data.MemberAddForms, page.AddMemberForm{Row: *row})
 			}
 		}

@@ -106,7 +106,7 @@ pages:
       - kubernetesNodes
       - storageControllers
       - networkAdapters
-      - networkInterfaces
+      - { path: networkInterfaces, editable: true }
       - storageControllers.storageDevices
       - storageControllers.storageVolumes
 
@@ -124,7 +124,7 @@ pages:
   NetworkDevice:
     menuWeight: 40
     subgraph:
-      - networkInterfaces
+      - { path: networkInterfaces, editable: true }
 
 types:
 
@@ -242,9 +242,10 @@ types:
       - server.kubernetesNodes.gpu
     fields:
       name: { createOnly: true }
-      connectedNetworkDevicePort: { editable: false }
+      connectedNetworkDevice: { editable: true }
+      connectedNetworkDevicePort: { editable: true }
       linkSpeedMbps: { editable: false }
-      macAddress: { editable: false }
+      macAddress: { createOnly: true }
       mgmtOnly: { editable: false, tableHidden: true }
       portType: { editable: false }
 

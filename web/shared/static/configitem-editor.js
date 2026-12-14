@@ -265,9 +265,14 @@ function wireMemberLists(modal, ns) {
         .find(t => t.dataset.editAddRowTemplate === field && t.dataset.editFor === modal.dataset.orbId)
       const host = modal.querySelector(`[data-edit-new-rows="${field}"]`)
       if (!tpl || !host) return
-      host.appendChild(tpl.content.cloneNode(true))
-      for (const sel of host.lastElementChild.querySelectorAll('[data-create-scoped]')) scopeSelectTo(sel, ns)
+      // Newest first, next to the Add button that made it.
+      host.prepend(tpl.content.cloneNode(true))
+      const row = host.firstElementChild
+      for (const sel of row.querySelectorAll('[data-create-scoped]')) scopeSelectTo(sel, ns)
       refreshIds()
+      row.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      const first = row.querySelector('[required]') || row.querySelector('input, select')
+      if (first) first.focus({ preventScroll: true })
       return
     }
     const drop = e.target.closest('[data-edit-drop-new-row]')

@@ -27,7 +27,11 @@ Read this before: Go template changes, HTMX interactions, JavaScript, CSS/SCSS, 
 - **Membership changes from the parent only through the edit form's Add and Delete controls, never the JSON
   array.** *(2026-10-13; amended 2026-11-23.)* A dropped array row still means no change. Ticking Delete shows
   the page delete's preview (`…/delete-preview?member=<orbId>`) before Save; deletes go last, version-guarded.
-  Add uses the create form's row fields. Only for members whose type has no page of its own.
+  Add uses the create form's row fields and inserts the row at the top, next to the button. Only for members
+  whose type has no page of its own.
+  - **Delete is offered only where Add is.** *(2026-12-11.)* A row the form cannot create is edited here but
+    never added or deleted. A type with several orbId patterns is creatable under a parent when exactly one
+    pattern is built from that parent: a port under its server (`{server.serviceTag}`) or its switch.
 - **`ORBITAL_EDITOR_MAX_MEMBERS` caps how many members of one list are EDITABLE, and the cap is stated.**
   *(2026-10-13, default 20.)* The notice names the setting, because a reader who finds their member missing
   needs to know which knob returns it. Capping the editor never hides data — the read-only tab still shows

@@ -557,10 +557,24 @@ func scalarHint(scalar string) string {
 // The form fills `{parent.*}` from its root inputs and everything else from the
 // row, so the two can never be confused.
 func repeatingChildOrbIDTemplate(child configitems.View, parentEdge string) string {
-	if len(child.OrbIDPattern) != 1 || parentEdge == "" {
+	if parentEdge == "" {
 		return ""
 	}
-	out := strings.ReplaceAll(child.OrbIDPattern[0].Raw, "{type}", child.OrbIDType)
+	// A type with several patterns (a port: a server's or a switch's) is
+	// unambiguous under a parent when exactly one pattern is built from it.
+	var pattern string
+	for _, p := range child.OrbIDPattern {
+		if len(child.OrbIDPattern) == 1 || strings.Contains(p.Raw, "{"+parentEdge+".") {
+			if pattern != "" {
+				return ""
+			}
+			pattern = p.Raw
+		}
+	}
+	if pattern == "" {
+		return ""
+	}
+	out := strings.ReplaceAll(pattern, "{type}", child.OrbIDType)
 	out = strings.ReplaceAll(out, "{"+parentEdge+".", "{parent.")
 	// Any dot left is a hop through something else entirely — a sibling, or a
 	// grandparent — and the form holds neither.

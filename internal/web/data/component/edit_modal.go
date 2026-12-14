@@ -99,7 +99,8 @@ type EditRelation struct {
 }
 
 // EditMemberList is one editable list in the modal. Rows of a type with no page
-// of its own are also added (CanAdd) and deleted (CanRemove) here.
+// of its own are also added (CanAdd) and deleted (CanRemove) here, when the form
+// can create them.
 type EditMemberList struct {
 	Field     string
 	Label     string

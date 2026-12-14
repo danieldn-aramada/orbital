@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -288,6 +290,9 @@ func (h *ChangeRequest) applyItem(ctx context.Context, actor string, caller call
 			map[string]any{"orbId": item.OrbID, "version": target.Version}, nil, origin)
 		return err
 
+	case !target.Exists && item.Op != approval.OpUpsert:
+		return fmt.Errorf("%s no longer exists, and an update does not create it", item.OrbID)
+
 	case !target.Exists:
 		// A create. `add(upsert: true)` rather than plain add so a retry after a
 		// partial merge is idempotent instead of a duplicate-key failure.
@@ -306,8 +311,11 @@ func (h *ChangeRequest) applyItem(ctx context.Context, actor string, caller call
 
 		query := fmt.Sprintf(`mutation Add%s($input: [Add%sInput!]!) { add%s(input: $input, upsert: true) { numUids } }`,
 			item.Type, item.Type, item.Type)
-		_, err := h.gql.DispatchMutation(ctx, actor, caller, gate, query,
+		resp, err := h.gql.DispatchMutation(ctx, actor, caller, gate, query,
 			map[string]any{"input": []any{input}}, nil, origin)
+		if err == nil && wroteNothing(resp) {
+			return fmt.Errorf("%s: the write changed nothing", item.OrbID)
+		}
 		return err
 
 	default:
@@ -359,9 +367,31 @@ func (h *ChangeRequest) applyItem(ctx context.Context, actor string, caller call
 		for k, v := range target.Current {
 			before[k] = v
 		}
-		_, err := h.gql.DispatchMutation(ctx, actor, caller, gate, query, vars, before, origin)
+		resp, err := h.gql.DispatchMutation(ctx, actor, caller, gate, query, vars, before, origin)
+		if err == nil && wroteNothing(resp) {
+			return fmt.Errorf("%s: the write changed nothing", item.OrbID)
+		}
 		return err
 	}
+}
+
+// wroteNothing reports a mutation response with numUids 0: DGraph's answer to a
+// write that matched no node, which it does not treat as an error.
+func wroteNothing(resp []byte) bool {
+	var env struct {
+		Data map[string]struct {
+			NumUids *int `json:"numUids"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(resp, &env) != nil {
+		return false
+	}
+	for _, r := range env.Data {
+		if r.NumUids != nil && *r.NumUids == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // fetchMergeTargets reads the version and to-be-cleared field values for every
@@ -376,6 +406,15 @@ func (h *ChangeRequest) fetchMergeTargets(ctx context.Context, items []approval.
 	out := make(map[string]mergeTarget, len(items))
 	if len(items) == 0 {
 		return out, nil
+	}
+
+	typeNames := map[string]bool{}
+	for _, item := range items {
+		typeNames[item.Type] = true
+	}
+	schemas, err := h.schema.TypeSchemas(ctx, slices.Collect(maps.Keys(typeNames)))
+	if err != nil {
+		return nil, fmt.Errorf("read type schemas: %w", err)
 	}
 
 	var b strings.Builder
@@ -408,11 +447,20 @@ func (h *ChangeRequest) fetchMergeTargets(ctx context.Context, items []approval.
 			names = append(names, f)
 		}
 		sort.Strings(names)
+		sel := make([]string, 0, len(names))
+		for _, f := range names {
+			// A link needs a sub-selection; its orbId is what the remove matches on.
+			if schemas[item.Type].Fields[f].IsEdge {
+				sel = append(sel, f+" { orbId }")
+				continue
+			}
+			sel = append(sel, f)
+		}
 		orbID, err := json.Marshal(item.OrbID)
 		if err != nil {
 			return nil, err
 		}
-		fmt.Fprintf(&b, " i%d: get%s(orbId: %s) { %s }", i, item.Type, orbID, strings.Join(names, " "))
+		fmt.Fprintf(&b, " i%d: get%s(orbId: %s) { %s }", i, item.Type, orbID, strings.Join(sel, " "))
 	}
 	b.WriteString(" }")
 
@@ -426,6 +474,11 @@ func (h *ChangeRequest) fetchMergeTargets(ctx context.Context, items []approval.
 	}
 	if status != 200 {
 		return nil, fmt.Errorf("dgraph returned %d", status)
+	}
+	// A failed read returns no data, which would otherwise read as "no entity"
+	// and send every item down the create path.
+	if hasGQLErrors(respBytes) {
+		return nil, fmt.Errorf("read current values: %s", firstGQLError(respBytes))
 	}
 
 	var env struct {
