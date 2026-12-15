@@ -34,6 +34,10 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 ### Added
 
+- **`grafanaURL` on every cluster (schema v27):** the base URL of the Grafana
+  that monitors it, so Fleet Commander can embed each cluster's own Grafana.
+  Additive; apply v27 to DGraph on deploy.
+
 - **Schema v25:** `Server.coreCount`, `gpuCount`, `totalMemoryGiB`,
   `primaryIPv4`; `NetworkDevice.uHeight`; `Rack.ordinal`. Apply v25; nothing to copy.
 
