@@ -34,6 +34,9 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 ### Added
 
+- **`grafanaURL` on every cluster (schema v27):** the base URL of the Grafana
+  that monitors it, so Fleet Commander can embed each cluster's own Grafana.
+
 - **`orbital migrate` brings PostgreSQL and the DGraph schema up to date on
   deploy, so a schema bump no longer needs a hand-run `/admin/schema` apply.**
   Run it as the new pre-deploy Job (`deploy/base/migrate/`), or let server start

@@ -846,6 +846,11 @@ interface KubernetesCluster {
   cloudflareTunnelId: String @search(by: [hash])
 
   """
+  The base URL of the Grafana that monitors the cluster, e.g. `https://grafana.example.com`.
+  """
+  grafanaURL: String
+
+  """
   The data center the cluster runs in.
   """
   dataCenter: DataCenter!
