@@ -7,21 +7,17 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
-
-	"github.com/armada/orbital/ent"
-	"github.com/armada/orbital/ent/migrate"
 )
 
-// MigrationAdvisoryLockKey serializes schema migration across replicas.
+// MigrationAdvisoryLockKey serializes migration and restore across processes.
 //
 // Orbital's advisory-lock keys share one numbering. The others live in
 // internal/handler (5555100001 backup scheduler, …002 job admission,
 // …003 reaper); keep new keys unique across BOTH packages.
 const MigrationAdvisoryLockKey int64 = 5555100004
 
-// DefaultMigrationLockTimeout bounds how long a replica waits for another
-// replica's migration to finish. Generous, because the wait is legitimate —
-// the holder is migrating, and a large table can take minutes.
+// DefaultMigrationLockTimeout bounds how long a process waits for another's
+// migration to finish. Generous, because the holder may be migrating a large table.
 const DefaultMigrationLockTimeout = 5 * time.Minute
 
 // ErrMigrationLockTimeout is returned when the lock could not be acquired in
@@ -29,55 +25,22 @@ const DefaultMigrationLockTimeout = 5 * time.Minute
 // migration died holding the lock" apart from "the migration itself failed".
 var ErrMigrationLockTimeout = errors.New("timed out waiting for the schema migration lock")
 
-// Migrate applies the ent schema under a PostgreSQL advisory lock.
+// WithMigrationLock runs fn while holding the migration advisory lock. One lock
+// covers both stores and restore, so two migrations never overlap and a restore
+// cannot drop the graph under one.
 //
-// WHY THIS EXISTS. Migration runs in every replica at boot. Without a lock,
-// replicas starting together race the same DDL, and the failure is fatal —
-// the pod crashloops. This is not theoretical or rare: a FRESH install at two
-// replicas fails deterministically, because an empty database means both pods
-// try to create every table:
-//
-//	create "orbs" table: pq: duplicate key value violates unique
-//	constraint "pg_type_typname_nsp_index" (23505)
-//
-// An adopter deploying orbital at `replicas: 2` — which deploy/README.md tells
-// them is safe — hits that on their first install. They have one deploy; the
-// "scale to 1, deploy, scale back up" workaround is not available to them.
-//
-// THE LOSER MUST STILL MIGRATE. A replica that gave up on the lock and carried
-// on would serve requests against a schema that is not there yet. Losing means
-// WAIT, then run Create anyway, where it is a no-op.
-//
-// WHY A RETRY LOOP RATHER THAN A BLOCKING pg_advisory_lock. If the holder dies
-// mid-migration its connection can linger, and a blocking acquire would wait on
-// it until TCP keepalives fire — 7200s by default on Linux. That presents as a
-// silent hang, which is harder to diagnose than a crash. Bounded retries fail
-// loudly instead. (Same keepalive trap as the job leases; see
-// docs/reference/OCI.md § Job leases.)
-//
-// SESSION-SCOPED, not pg_try_advisory_xact_lock: ent's Schema.Create opens its
-// own transactions, so it cannot run inside one of ours. The lock is held on a
-// dedicated connection whose Close releases it even if the explicit unlock
-// fails.
-//
-// TEMPORARY. When versioned migrations move out of the serving process — a
-// pre-upgrade Job or init container, per the Atlas work — this whole function
-// should be DELETED rather than carried forward.
-func Migrate(ctx context.Context, rawDB *sql.DB, client *ent.Client, timeout time.Duration, logger *slog.Logger) error {
+// It retries pg_try_advisory_lock rather than blocking: a blocking acquire waits
+// on a dead holder's lingering connection until TCP keepalives fire (7200s on
+// Linux), which presents as a silent hang. The lock is session-scoped on a
+// dedicated connection, so closing it releases the lock even if the unlock fails.
+func WithMigrationLock(ctx context.Context, rawDB *sql.DB, timeout time.Duration, logger *slog.Logger, fn func(context.Context) error) error {
 	if timeout <= 0 {
 		timeout = DefaultMigrationLockTimeout
 	}
-	// No raw handle (DB-less and some test paths) — nothing to serialize against.
-	if rawDB == nil {
-		return client.Schema.Create(ctx, migrate.WithDropColumn(true))
-	}
-
 	conn, err := rawDB.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("migration lock: acquire connection: %w", err)
 	}
-	// Closing the connection releases any session lock it holds — the backstop
-	// if the explicit unlock below never runs.
 	defer conn.Close() //nolint:errcheck
 
 	deadline := time.Now().Add(timeout)
@@ -91,11 +54,11 @@ func Migrate(ctx context.Context, rawDB *sql.DB, client *ent.Client, timeout tim
 			break
 		}
 		if !waited {
-			logger.Info("another replica is migrating the schema — waiting", "timeout", timeout.String())
+			logger.Info("another process is migrating — waiting", "timeout", timeout.String())
 			waited = true
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%w after %s: another replica may still be migrating, or a previous "+
+			return fmt.Errorf("%w after %s: another process may still be migrating, or a previous "+
 				"migration died holding the lock. Check: SELECT * FROM pg_locks WHERE locktype='advisory'",
 				ErrMigrationLockTimeout, timeout)
 		}
@@ -109,25 +72,14 @@ func Migrate(ctx context.Context, rawDB *sql.DB, client *ent.Client, timeout tim
 	defer func() {
 		if _, err := conn.ExecContext(context.WithoutCancel(ctx),
 			"SELECT pg_advisory_unlock($1)", MigrationAdvisoryLockKey); err != nil {
-			// Not fatal: closing the connection releases it regardless.
 			logger.Warn("migration lock: explicit unlock failed, releasing with the connection", "err", err)
 		}
 	}()
 
 	if waited {
-		logger.Info("schema migration lock acquired after waiting")
+		logger.Info("migration lock acquired after waiting")
 	}
-	if err := client.Schema.Create(ctx, migrate.WithDropColumn(true)); err != nil {
-		return err
-	}
-	n, err := BackfillApprovalDecisions(ctx, conn)
-	if err != nil {
-		return fmt.Errorf("backfill approval decisions: %w", err)
-	}
-	if n > 0 {
-		logger.Info("recorded pre-existing approvals in the decision history", "rows", n)
-	}
-	return nil
+	return fn(ctx)
 }
 
 // BackfillApprovalDecisions copies every current approval into the append-only

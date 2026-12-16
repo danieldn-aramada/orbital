@@ -37,6 +37,7 @@ Borrowed from Kubernetes' feature-gate policy — Alpha off by default, Beta on,
 | `ORBITAL_CHANGE_CONTROL_ENABLED` | **Ops** | `true` | Removes the change-control feature entirely: the Change Requests queue, the Approval Policies page, their REST endpoints (**404**, not 403 — the routes are never registered) and the nav section. No mutation is gated. With it off the approval gate never runs either, whatever policies remain in the database. **Deletes nothing**: change requests, approvals and policies stay in PostgreSQL and reappear if it is switched back on. Earns a toggle because the feature is *actively harmful* to an adopter running their own change management — two systems answering "was this approved", with orbital's flow invisible to their org's audit. |
 | `ORBITAL_INLINE_SELECTOR_REJECT` | **Ops** | `true` | Stops rejecting single-entity `update{Kind}` mutations that inline their `orbId`/`set` instead of passing variables. Those writes then proceed **unstamped** — no `version` bump, no `updatedAt`/`updatedBy`. See [`ERROR-RESPONSES.md`](./ERROR-RESPONSES.md). |
 | `ORBITAL_DIVERGENCE_INGEST_ENABLED` | **Ops** | `true` | Stops the S3 poller ingesting divergence reports. Existing entries stay; nothing new arrives. |
+| `ORBITAL_STARTUP_MIGRATION_ENABLED` | **Ops** | `true` | Server start stops running `orbital migrate`. PostgreSQL behind the binary then stops startup with a message naming `orbital migrate`; DGraph behind only logs the drift warning. For adopters whose app role may not run DDL, or who change schemas only in a change window: they run `orbital migrate` as the pre-deploy Job instead. See [`MIGRATIONS.md`](./MIGRATIONS.md). |
 | `ORBITAL_API_AUTH_ENABLED` | **Ops** | `true` | Decides whether bearer verification is installed on `/api/v1` and `/graphql`. **Defaults ON** and inherits from nothing (2026-09-23) — it previously followed `!ORBITAL_DEV`, which defaulted to `true`, so an operator who configured nothing got **no API auth** and `server.go`'s fail-closed guard could not catch it (that guard only fires when auth is *required*). Explicit `false` switches auth off in every auth mode, and is now the only way to get there. If auth resolves to enabled but no verifier can be built, orbital **refuses to start**. |
 
 There are currently **no maturity toggles**. Adding one requires naming its removal trigger in this table.
@@ -140,6 +141,7 @@ Mirrors `internal/config/config.go`, where the struct tags are the source of tru
 | `ORBITAL_SESSION_ENCRYPTION_KEY` | `local-dev-enc-key-32-bytes-pad!!` |
 | `ORBITAL_SESSION_HMAC_KEY` | `local-dev-hmac-key-change-in-prod` |
 | `ORBITAL_SHUTDOWN_TIMEOUT` | `10s` |
+| `ORBITAL_STARTUP_MIGRATION_ENABLED` | `true` |
 
 ---
 

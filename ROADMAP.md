@@ -62,7 +62,7 @@ selection, and the architecture design that became the SDD.*
 | **Change Requests + approval engine** | ✅ Shipped | Q4 2026 |
 | **High availability** — multi-replica safe; deploy path pending | 🟡 **In progress** | Q4 2026 |
 | **Schema-derived UI** — every page rendered from the deployed schema | ✅ Shipped | Q4 2026 |
-| Postgres migrations (Atlas) | 📋 Design complete | Q4 2026 |
+| **Migrations on deploy** — PostgreSQL + DGraph schema; DGraph data copies pending | 🟡 **In progress** | Q4 2026 |
 | Test-suite audit | 📋 Not started | Q4 2026 |
 | **Provider-portable identity** — multi-IdP trust, browser-login hardening | ✅ Shipped | Q3 2026 |
 | **GA hardening** | — | Q4 2026 |
@@ -75,8 +75,7 @@ selection, and the architecture design that became the SDD.*
 
 | | |
 |---|---|
-| **Apply the DGraph schema on deploy** | Rollouts don't apply `schema.graphql` or its migrations. Make the deploy do it (Helm hook + kustomize Job). → [`dgraph-schema-migrations.md`](docs/proposals/dgraph-schema-migrations.md) |
-| **Spike 27 — Atlas Postgres migrations** | Versioned migrations; ends the crashloop-on-deploy class. → [`atlas-migrations.md`](docs/proposals/atlas-migrations.md) |
+| **DGraph data migrations** | The schema now applies on deploy; the data copy a rename or link move needs is still hand-run. → [`dgraph-schema-migrations.md`](docs/proposals/dgraph-schema-migrations.md) |
 | **Spike 23 — Audit existing tests** | Which tests guard real regressions vs which are theatre. |
 | **CLI authentication, redesigned** | `orbctl` login is Entra-locked and unused; decide between a public IdP client, orbital issuing its own credential, or personal access tokens. |
 

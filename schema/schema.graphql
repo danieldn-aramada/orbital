@@ -846,7 +846,7 @@ interface KubernetesCluster {
   cloudflareTunnelId: String @search(by: [hash])
 
   """
-  The base URL of the Grafana that monitors the cluster, e.g. `https://grafana.dev-main.dev.armadaapps.io`.
+  The base URL of the Grafana that monitors the cluster, e.g. `https://grafana.example.com`.
   """
   grafanaURL: String
 

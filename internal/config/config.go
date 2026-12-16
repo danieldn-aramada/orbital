@@ -227,11 +227,12 @@ type Config struct {
 	// OrphanGrace applies ONLY to jobs with no heartbeat at all — those left
 	// running by the deploy that introduced leases, which under a rolling
 	// update may still be executing in the outgoing pod.
-	// MigrationLockTimeout bounds how long a replica waits for another
-	// replica's schema migration. The wait is legitimate — the holder is
-	// migrating — so this is generous; exceeding it is reported as a
-	// diagnosable error rather than a hang. See internal/db.Migrate.
+	// MigrationLockTimeout bounds how long a migration waits for another to
+	// finish; exceeding it is an error rather than a hang.
 	MigrationLockTimeout time.Duration `envconfig:"ORBITAL_MIGRATION_LOCK_TIMEOUT" default:"5m"`
+	// StartupMigrationEnabled runs `orbital migrate` at server start. Off, the
+	// server never changes a schema and refuses to start if PostgreSQL is behind.
+	StartupMigrationEnabled bool `envconfig:"ORBITAL_STARTUP_MIGRATION_ENABLED" default:"true"`
 
 	JobHeartbeatInterval time.Duration `envconfig:"ORBITAL_JOB_HEARTBEAT_INTERVAL" default:"10s"`
 	JobStaleAfter        time.Duration `envconfig:"ORBITAL_JOB_STALE_AFTER"        default:"60s"`

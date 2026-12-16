@@ -1,0 +1,34 @@
+# Runs `orbital migrate` before the orbital Deployment changes, so a failed
+# migration fails this Job while the running release keeps serving. It is its
+# own kustomization because it must be applied and waited on first; see
+# deploy/README.md § Database migrations.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: orbital-migrate
+  annotations:
+    # Argo CD runs this before syncing the app. Other tools ignore it.
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  # A failed migration leaves its store marked dirty, so a retry would only refuse.
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app: orbital-migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: armadaeksatest.azurecr.io/orbital
+          imagePullPolicy: Always
+          command: ["./orbital"]
+          args: ["migrate"]
+          # Database settings come from the overlay, exactly as on the orbital
+          # Deployment: DATABASE_URL, or ORBITAL_DB_* with managed identity.
+          env:
+            # The DGraph whose schema it applies; the same value as the Deployment's.
+            - name: DGRAPH_ADMIN_URL
+              value: http://dgraph-blue-dgraph-alpha:8080/admin

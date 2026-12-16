@@ -36,7 +36,22 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 - **`grafanaURL` on every cluster (schema v27):** the base URL of the Grafana
   that monitors it, so Fleet Commander can embed each cluster's own Grafana.
-  Additive; apply v27 to DGraph on deploy.
+
+- **`orbital migrate` brings PostgreSQL and the DGraph schema up to date on
+  deploy, so a schema bump no longer needs a hand-run `/admin/schema` apply.**
+  Run it as the new pre-deploy Job (`deploy/base/migrate/`), or let server start
+  run it (`ORBITAL_STARTUP_MIGRATION_ENABLED`, default `true`). PostgreSQL now
+  uses versioned migration files in place of ent's auto-migration. The DGraph
+  schema is applied when it differs from DGraph's, and the version is recorded
+  in DGraph; an image older than that version leaves DGraph alone, so a
+  rollback is safe. Removing a type removes it from the API; its data stays.
+  The log says whether it was applied, already current, not downgraded, or
+  refused, with DGraph's HTTP status and reason. Every migration log line
+  carries `logger=migrator`, so it can be filtered. A DGraph failure fails the Job, but never
+  stops the server. Data copies for renames are still manual. See
+  `docs/reference/MIGRATIONS.md`.
+  **Upgrade through this release:** it adopts an existing PostgreSQL database
+  automatically, and later releases refuse a database that skipped it.
 
 - **Schema v25:** `Server.coreCount`, `gpuCount`, `totalMemoryGiB`,
   `primaryIPv4`; `NetworkDevice.uHeight`; `Rack.ordinal`. Apply v25; nothing to copy.
@@ -69,8 +84,14 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 - **Azure Local clusters (schema v21).** New `AzureLocalKubernetesCluster` type;
   `clusterId` and `platformId` on every cluster; `Server.kubernetesNodes` lists
-  every node a server runs (`kubernetesNode` is deprecated). Run the link copy
-  in `docs/reference/DGRAPH.md` after applying v21.
+  every node a server runs (`kubernetesNode` is deprecated). After applying
+  v21, copy each existing link on every DGraph, with `DG` set to the alpha's
+  HTTP address:
+  ```bash
+  curl -s $DG/query -H 'Content-Type: application/dql' -d '{ q(func: has(Server.kubernetesNode)) { uid Server.kubernetesNode { uid } } }' \
+  | jq -c '{set: [.data.q[] | {uid, "Server.kubernetesNodes": [{uid: .["Server.kubernetesNode"].uid}]}]}' \
+  | curl -s "$DG/mutate?commitNow=true" -H 'Content-Type: application/json' -d @-
+  ```
 
 - **Add and delete a cluster's nodes, or a data center's racks, from its edit
   form**, with each node's server chosen from a list. A delete shows what it
@@ -87,15 +108,27 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 - **Schema v26 renames `KubernetesCluster.cfTunnelId` to `cloudflareTunnelId` — breaking.**
   The name is spelled out like the schema's other fields. After applying v26, copy existing
-  values across on each DGraph (see `docs/reference/DGRAPH.md`); until then it reads as null.
-  Clients querying `cfTunnelId` must switch.
+  values across on each DGraph, with `DG` set to the alpha's HTTP address; until then it
+  reads as null. Clients querying `cfTunnelId` must switch.
+  ```bash
+  curl -s $DG/query -H 'Content-Type: application/dql' -d '{ q(func: has(KubernetesCluster.cfTunnelId)) { uid KubernetesCluster.cfTunnelId } }' \
+  | jq -c '{set: [.data.q[] | {uid, "KubernetesCluster.cloudflareTunnelId": .["KubernetesCluster.cfTunnelId"]}]}' \
+  | curl -s "$DG/mutate?commitNow=true" -H 'Content-Type: application/json' -d @-
+  ```
+
 - **A cable links two ports (schema v24).** `connectedNetworkInterface` points
   at the switch's own port record, and DGraph keeps both ends in step: write
   one end, the other follows, and re-cabling clears the old partner.
   `connectedNetworkDevice` and `connectedNetworkDevicePort` are superseded and
-  no longer edited. **Deploy step:** apply v24, then move existing cables (see
-  `docs/reference/DGRAPH.md` § v24). A switch's Ports tab now shows each
-  cable's far end, and its Connections tab is gone.
+  no longer edited. A switch's Ports tab now shows each cable's far end, and
+  its Connections tab is gone.
+  **Deploy step:** after applying v24, move each cable stored the old way
+  (`connectedNetworkDevice` + `connectedNetworkDevicePort`): find the switch's
+  port by switch and port name (older graphs key ports `network-interface-…`),
+  create it as `<ns>:networkinterface-<switch serial>-<port>` only if missing,
+  set `connectedNetworkInterface` to it, and remove the old two fields. Go
+  through orbital's API so each move is audited, and stop on a switch without a
+  serial or two ports naming one switch port.
 
 - **The edit form shows every member of a list.** `ORBITAL_EDITOR_MAX_MEMBERS`
   defaulted to 20, which hid most of a switch's ports; it now caps only when set.
@@ -308,8 +341,8 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 - **Schema v20 renames two fields — breaking.** `NetworkDevice.serial` is now
   `serialNumber`, matching every other type, and `IPAddress.kubernetesNodeIpv4`
   is now `kubernetesNodeIPv4`. After applying v20, copy existing values across
-  on each DGraph (see `docs/reference/DGRAPH.md`); until then both read as
-  null. Clients querying `serial` must switch.
+  on each DGraph (script: `git show 0ac6655:scripts/migrate-schema-v20.sh`);
+  until then both read as null. Clients querying `serial` must switch.
 - **Every type and field in the schema has a description,** shown in GraphiQL
   and returned by introspection.
 - **An unknown log level or log format now stops startup** instead of quietly

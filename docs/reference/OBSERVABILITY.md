@@ -38,6 +38,17 @@ Stack survey: `docs/reference/MONITORING-STACK.md`.
   Per-call-site instrumentation is tracked in tech debt under "DGraph
   client abstraction." Until that lands, the export pipeline's coarse phase
   spans (`dgraph.scratch.drop`, `dgraph.export`) are the granularity.
+- **A subsystem tags its log lines `logger=<name>`, set once on its logger**
+  *(2026-12-15)* — `log := base.With("logger", "migrator")` at the
+  subsystem's entry point, so every line it writes carries it and an operator
+  filters with `| json | logger="migrator"`. The name is a noun for the thing
+  doing the work (`migrator`, not `migrate` or `migration`). This is slog's
+  stand-in for a named logger: zap's `Named` and logr's `WithName` emit the
+  same `logger` key, and Grafana tags its own startup migrations
+  `logger=migrator`. **Not `component`** — in orbital that word already means
+  a binary (orbital / orb / orbctl). First adopter: `internal/migration`
+  (`migration.LoggerName`). Keep it a JSON field; it is low-cardinality, so a
+  Loki label is possible but is a gateway decision.
 
 ---
 

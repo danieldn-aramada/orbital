@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/armada/orbital/ent"
-	"github.com/armada/orbital/ent/migrate"
 	"github.com/armada/orbital/ent/user"
 	"github.com/armada/orbital/internal/handler"
 	"github.com/armada/orbital/internal/testutil"
@@ -82,7 +81,7 @@ func setupExportSuite() error {
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}
-	if err := testDB.Schema.Create(context.Background(), migrate.WithDropColumn(true)); err != nil {
+	if err := testutil.MigrateE(context.Background(), testutil.TestDatabaseURL(), testDB); err != nil {
 		return fmt.Errorf("migrate schema: %w", err)
 	}
 

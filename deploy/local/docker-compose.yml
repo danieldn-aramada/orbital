@@ -181,6 +181,22 @@ services:
       timeout: 5s
       retries: 10
 
+  # `orbital migrate` from the built image, run to completion before the server
+  # starts — the local stand-in for the pre-deploy migrate Job.
+  orbital-migrate:
+    image: orbital:local
+    command: ["./orbital", "migrate"]
+    environment:
+      DATABASE_URL: postgres://orbital:orbital-local-dev-secret@postgres:5432/orbital?sslmode=disable
+      DGRAPH_ADMIN_URL: http://dgraph-alpha:8080/admin
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dgraph-alpha:
+        condition: service_healthy
+    profiles:
+      - orbital
+
   # Orbital server — run the built Docker image against the local stack.
   # Usage: docker build -t orbital:local . && docker compose up orbital
   orbital:
@@ -188,6 +204,9 @@ services:
     ports:
       - "8001:8001"
     environment:
+      # orbital-migrate has already run; off, the server only checks and refuses
+      # to start if it did not.
+      ORBITAL_STARTUP_MIGRATION_ENABLED: "false"
       DGRAPH_URL: http://dgraph-alpha:8080/graphql
       DGRAPH_ADMIN_URL: http://dgraph-alpha:8080/admin
       DGRAPH_SCRATCH_URL: http://dgraph-alpha-scratch:8080/graphql
@@ -223,6 +242,8 @@ services:
       - ../../.local/exports/scratch:/dgraph/scratch-export
       - ./cosign.key:/app/deploy/local/cosign.key:ro
     depends_on:
+      orbital-migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       dgraph-alpha:

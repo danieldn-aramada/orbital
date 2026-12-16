@@ -1,12 +1,13 @@
 //go:build integration
 
-package dgraphschema
+package dgraphschema_test
 
 import (
 	"context"
 	"strings"
 	"testing"
 
+	"github.com/armada/orbital/internal/dgraphschema"
 	"github.com/armada/orbital/internal/testutil"
 )
 
@@ -20,7 +21,7 @@ import (
 // NEGATIVE, which is the case that must hold on every healthy deployment.
 func TestOrphans_CleanGraphReportsNothing(t *testing.T) {
 	admin := testutil.DGraphAdminURL()
-	live, err := Active(context.Background(), admin)
+	live, err := dgraphschema.Active(context.Background(), admin)
 	if err != nil {
 		t.Fatalf("read active schema: %v", err)
 	}
@@ -39,13 +40,13 @@ func TestOrphans_CleanGraphReportsNothing(t *testing.T) {
 		t.Fatalf("the deployed schema does not look like orbital's (no `type Server`), so a clean "+
 			"result says nothing; got %d bytes", len(live))
 	}
-	orphans, err := Orphans(context.Background(), admin, live)
+	orphans, err := dgraphschema.Orphans(context.Background(), admin, live)
 	if err != nil {
 		t.Fatalf("Orphans: %v", err)
 	}
 	if len(orphans) != 0 {
 		t.Errorf("the test graph reports orphaned types %s — either the detection is wrong, "+
-			"or a type was removed from the schema without deleting its nodes", Describe(orphans))
+			"or a type was removed from the schema without deleting its nodes", dgraphschema.Describe(orphans))
 	}
 }
 
@@ -53,11 +54,11 @@ func TestOrphans_CleanGraphReportsNothing(t *testing.T) {
 // against real data because that is what makes the failure catastrophic: the
 // complement of "no declared types" is every node there is.
 func TestOrphans_NoSchemaReportsNothing(t *testing.T) {
-	orphans, err := Orphans(context.Background(), testutil.DGraphAdminURL(), "")
+	orphans, err := dgraphschema.Orphans(context.Background(), testutil.DGraphAdminURL(), "")
 	if err != nil {
 		t.Fatalf("Orphans: %v", err)
 	}
 	if len(orphans) != 0 {
-		t.Errorf("an unreadable schema must report nothing, got %s", Describe(orphans))
+		t.Errorf("an unreadable schema must report nothing, got %s", dgraphschema.Describe(orphans))
 	}
 }
