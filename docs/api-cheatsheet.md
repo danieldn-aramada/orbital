@@ -9,8 +9,8 @@ Copy-paste GraphQL and REST for services calling orbital on AKS dev. Change requ
 | Base URL | `http://ilb.devnew.armada.internal/orbital` |
 | GraphQL | `/graphql` |
 | REST | `/api/v1` — full parameter reference at `$ORBITAL_URL/swagger/index.html` |
-| Auth | `Authorization: Bearer <token>` on every request. AEP forwards the user's Keycloak token. |
-| Key | `orbId` (`namespace:name`) — stable. Never cache DGraph UIDs. |
+| Auth | `Authorization: Bearer <token>` on every request. AEP forwards the user's Keycloak token; a service sends its own — see [`auth.md`](auth.md). |
+| Key | `orbId` — stable and unique across types. Never cache DGraph UIDs. Look a record up to find its `orbId`; build one only to create (see [Create a cluster](#create-a-cluster)). |
 
 ```bash
 export ORBITAL_URL=http://ilb.devnew.armada.internal/orbital
@@ -80,7 +80,7 @@ mutation UpdateDataCenter($orbId: String!, $set: DataCenterPatch!) {
 ```graphql
 # query
 query {
-  getDataCenter(orbId: "2f-uae:datacenter-2f-uae") {
+  getDataCenter(orbId: "2f-uae:2f-uae") {
     orbId name
     racks {
       orbId name uHeight
@@ -90,8 +90,8 @@ query {
 }
 
 # response (one rack shown)
-{ "data": { "getDataCenter": { "orbId": "2f-uae:datacenter-2f-uae", "name": "2f-uae", "racks": [
-  { "orbId": "2f-uae:rack-Rack-3", "name": "Rack-3", "uHeight": 42, "servers": [
+{ "data": { "getDataCenter": { "orbId": "2f-uae:2f-uae", "name": "2f-uae", "racks": [
+  { "orbId": "2f-uae:Rack-3", "name": "Rack-3", "uHeight": 42, "servers": [
     { "orbId": "2f-uae:server-5HSC3D4", "hostname": "r03-u23.2f-uae", "rackPosition": 23, "uHeight": 1 },
     { "orbId": "2f-uae:server-6MLN3D4", "hostname": "r03-u24.2f-uae", "rackPosition": 24, "uHeight": 1 },
     { "orbId": "2f-uae:server-9MLN3D4", "hostname": "r03-u25.2f-uae", "rackPosition": 25, "uHeight": 1 } ] } ] } } }
@@ -113,7 +113,7 @@ query {
 ### Fetch a server's iDRAC settings
 ```graphql
 query {
-  getServer(orbId: "houston:BB52FZ3") {
+  getServer(orbId: "houston:server-BB52FZ3") {
     orbId name
     idracSettings {
       orbId sshEnabled ipmiEnabled dhcpEnabled racadmEnabled
@@ -158,6 +158,55 @@ query {
   }
 }
 ```
+
+### Create a cluster
+
+One call creates the cluster, and optionally its backup settings and nodes. You build each `orbId`: its shape is the `orbIdPattern:` above the type in [schema.graphql](/schema/schema.graphql). For an EKSA cluster that is `<namespace>:<name>`; its backup records add `-backup`, `-etcd-backup` and `-velero-backup`, and a node is `<namespace>:<node name>`. `dataCenter` and a node's `server` link by `orbId`.
+
+```graphql
+# mutation
+mutation AddEksaKubernetesCluster($input: [AddEksaKubernetesClusterInput!]!) {
+  addEksaKubernetesCluster(input: $input) {
+    numUids eksaKubernetesCluster { orbId version createdBy createdAt }
+  }
+}
+
+# variables
+{ "input": [ {
+  "orbId": "colo:demo-m",
+  "namespace": "colo",
+  "name": "demo-m",
+  "clusterType": "management",
+  "provider": "eksa",
+  "kubernetesVersion": "v1.30.4",
+  "environment": "dev",
+  "cloudflareTunnelId": "3465442a-711f-4b0e-9d6c-1f2e8a7c5b90",
+  "grafanaURL": "https://grafana.demo-m.dev.armadaapps.io",
+  "dataCenter": { "orbId": "colo:colo-galleon" },
+  "backup": {
+    "orbId": "colo:demo-m-backup", "namespace": "colo", "version": 1,
+    "etcd":   { "orbId": "colo:demo-m-etcd-backup",   "namespace": "colo", "version": 1,
+                "enabled": true, "schedule": "0 */6 * * *", "retentionDays": 7 },
+    "velero": { "orbId": "colo:demo-m-velero-backup", "namespace": "colo", "version": 1,
+                "enabled": true, "schedule": "0 2 * * *", "retentionDays": 14 }
+  },
+  "nodes": [
+    { "orbId": "colo:demo-m-cp-1", "namespace": "colo", "name": "demo-m-cp-1", "version": 1,
+      "role": "control_plane", "server": { "orbId": "colo:server-CFRHDX3" } }
+  ]
+} ] }
+
+# response
+{ "data": { "addEksaKubernetesCluster": { "numUids": 5, "eksaKubernetesCluster": [
+  { "orbId": "colo:demo-m", "version": 1, "createdBy": "daniel.nguyen@armada.ai",
+    "createdAt": "2026-12-16T20:05:17Z" } ] } } }
+```
+
+- Only `orbId`, `namespace` and `dataCenter` are required. `clusterType` is `management`, `standalone` or `workload`.
+- Orbital sets `version`, `createdBy` and `createdAt` on the cluster only. Give each backup record and node `"version": 1`, or the create is refused.
+- Backup records and nodes are created inside the cluster, not on their own: their add inputs have no field for the cluster. To add a node later, put it in `nodes` of an `updateEksaKubernetesCluster`.
+- A create never updates. An `orbId` that already exists is refused, with HTTP 200 and an `errors` entry: `id colo:demo-m already exists for field orbId`.
+- If an approval policy in the namespace covers the type, the create is refused `403 APPROVAL_REQUIRED`. Propose it as a change request instead: [change control](api-cheatsheet-change-control.md).
 
 ### Fetch a cluster's backup config — by cluster orbId
 ```graphql
@@ -205,25 +254,24 @@ curl -s -X POST $ORBITAL_URL/graphql -H "Authorization: Bearer $TOKEN" -H "Conte
 | Type | Is | Writable |
 |---|---|---|
 | `NetworkAdapter` | a NIC card (Redfish `NetworkAdapter`) | no — Redfish-sourced |
-| `NetworkInterface` | a port: MAC, `linkSpeedMbps`. The BMC/iDRAC is one too: `mgmtOnly: true`, no adapter | no — Redfish-sourced |
+| `NetworkInterface` | a port: MAC, `linkSpeedMbps`. The BMC/iDRAC is one too: `mgmtOnly: true`, no adapter | yes — name, MAC and cable |
 | `NetworkDevice` | a switch, firewall or router (NetBox device + `role`) | yes |
 
-- A port links to its `Server` directly and to its card through `networkAdapter`. The card is absent for the BMC, LAGs and NetBox-only sources.
-- `connectedNetworkDevice` / `connectedNetworkDevicePort` mean *cabled to* (NetBox `connected_endpoints`), not owned by.
+- A server's port links to its `Server` directly and to its card through `networkAdapter`. The card is absent for the BMC, LAGs and NetBox-only sources. A switch's port links to its `networkDevice`.
+- `connectedNetworkInterface` is the cable: the port at the other end. Write one end and DGraph sets the other; re-cabling clears the old partner. `connectedNetworkDevice` / `connectedNetworkDevicePort` are superseded — don't write them.
 - `macAddress` is the join key between Redfish and NetBox.
 
 ### List a server's NICs — by server orbId
 ```graphql
 query {
-  getServer(orbId: "colo:CFRHDX3") {
+  getServer(orbId: "colo:server-CFRHDX3") {
     orbId name
-    # data NICs, grouped by card
+    # data NICs, grouped by card, each with the switch port it is cabled to
     networkAdapters {
       orbId name manufacturer model serialNumber
       networkInterfaces {
         orbId name macAddress portType linkSpeedMbps
-        connectedNetworkDevicePort
-        connectedNetworkDevice { orbId name role }
+        connectedNetworkInterface { orbId name networkDevice { orbId name role } }
       }
     }
     # the BMC / iDRAC
@@ -238,7 +286,7 @@ query {
 ```graphql
 query {
   getDataCenter(orbId: "colo:colo-galleon") {
-    networkDevices { orbId name manufacturer model serial role macAddress }
+    networkDevices { orbId name manufacturer model serialNumber role macAddress }
   }
 }
 ```
@@ -247,11 +295,11 @@ query {
 ```graphql
 query {
   getNetworkDevice(orbId: "colo:network-device-XH3123090344") {
-    orbId name manufacturer model serial role macAddress
+    orbId name manufacturer model serialNumber role macAddress
     dataCenter { orbId name }
-    networkInterfaceConnectedNetworkDevice {
-      connectedNetworkDevicePort
-      networkAdapter { server { orbId name } }
+    networkInterfaces {
+      name
+      connectedNetworkInterface { name server { orbId name } }
     }
   }
 }
@@ -273,7 +321,7 @@ mutation UpdateNetworkDevice($orbId: String!, $set: NetworkDevicePatch!) {
 
 ### Add a network device
 
-Pass the input as a variable — orbital sets `version: 1` and stamps `createdBy`/`createdAt`. `dataCenter` links by `orbId`.
+Pass the input as a variable — orbital sets `version: 1` and stamps `createdBy`/`createdAt`. The `orbId` follows `NetworkDevice`'s `orbIdPattern`, `{type}-{serialNumber}`. `dataCenter` links by `orbId`.
 
 ```graphql
 # mutation
@@ -285,12 +333,12 @@ mutation AddNetworkDevice($input: [AddNetworkDeviceInput!]!) {
 
 # variables
 { "input": [ {
-  "orbId": "colo:network-device-JX3623130496",
+  "orbId": "colo:networkdevice-JX3623130999",
   "namespace": "colo",
-  "name": "Colo_OOB_SW1",
+  "name": "Colo_OOB_SW2",
   "manufacturer": "Juniper",
   "model": "EX2300-48T",
-  "serial": "JX3623130496",
+  "serialNumber": "JX3623130999",
   "role": "tor",
   "macAddress": "C8:13:37:AA:F0:27",
   "dataCenter": { "orbId": "colo:colo-galleon" }
