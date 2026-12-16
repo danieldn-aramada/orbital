@@ -44,9 +44,10 @@ the inverse side. If multiple parents can share this child, use `[T]`.
 ⚠️ **`@hasInverse` does NOT backfill** — a newly added inverse field is empty for
 every row already in the graph until something writes it.
 
-Bump `schema/VERSION` if this is a deployment-time schema change, and remember
-the schema only takes effect once it is APPLIED to DGraph — orbital never applies
-it on startup.
+Bump `schema/VERSION` with every DGraph-relevant change; `orbital migrate` applies
+the schema on deploy (`docs/reference/MIGRATIONS.md`). A rename or a moved link also
+needs a data copy: put its steps in the version's `CHANGELOG.md` entry, never in
+`DGRAPH.md`.
 
 **Declare the `orbId` shape** — `<namespace>:<kind>-<natural-key>`, never a UUID:
 

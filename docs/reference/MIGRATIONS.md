@@ -53,7 +53,7 @@ Every line either caller writes about a migration carries `logger=migrator` (`mi
 - **Bump `schema/VERSION` with every DGraph-relevant change.** A change shipped without a bump is still applied, with a WARN (`dgraph schema changed without a VERSION bump`), but an image rolled back to the same version can then re-apply the older text.
 - ⚠️ **DGraph refuses a schema with HTTP 200** and an `errors` array, and answers `Server not ready` / `Please retry again` the same way for a few seconds after it starts. `dgraphschema.Apply` reads the body; the migration retries the not-ready answers and connection errors for 30 seconds, and fails at once on anything else.
 - **A hand `curl` to `/admin/schema` does not update the record.** The next run compares the schema text, so it re-applies the image's file if the two differ; it does not know the hand-applied version.
-- **Data migrations are not automated.** A rename or a link move still needs a hand-run copy after the schema is applied; the steps per version are in [`DGRAPH.md`](./DGRAPH.md) § Schema rules. Automating them: [DGraph data migrations](../proposals/dgraph-schema-migrations.md).
+- **Data migrations are not automated.** A rename or a link move still needs a hand-run copy after the schema is applied; the steps are in that version's `CHANGELOG.md` entry. Automating them: [DGraph data migrations](../proposals/dgraph-schema-migrations.md).
 - ⚠️ **Restore applies the schema itself, with a status-only check**, so it reports success when DGraph refuses the schema. Tracked in [`debt.md`](../planning/debt.md).
 - **Not touched:** scratch, which every export wipes and re-schemas, and orb, whose import drops all and loads an already-migrated export.
 

@@ -224,9 +224,9 @@ curl -X POST localhost:8080/admin/schema \
 ```
 
 Additive changes (new nullable fields, new enum values) are non-destructive. Some are not:
-`v7` added `@search` to `ConfigItem.version`, which reindexes every ConfigItem and **blocks
-mutations until it returns** — schedule those like a migration. Per-version notes are in
-[DGRAPH.md](../docs/reference/DGRAPH.md) § Schema rules.
+adding `@search` to an existing field reindexes every node that has it and **blocks
+mutations until it returns** — schedule those like a migration. A version's upgrade steps,
+if it has any, are in its [CHANGELOG.md](../CHANGELOG.md) entry.
 
 ### 8b. Break-glass access — know this before you need it
 

@@ -81,8 +81,14 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 - **Azure Local clusters (schema v21).** New `AzureLocalKubernetesCluster` type;
   `clusterId` and `platformId` on every cluster; `Server.kubernetesNodes` lists
-  every node a server runs (`kubernetesNode` is deprecated). Run the link copy
-  in `docs/reference/DGRAPH.md` after applying v21.
+  every node a server runs (`kubernetesNode` is deprecated). After applying
+  v21, copy each existing link on every DGraph, with `DG` set to the alpha's
+  HTTP address:
+  ```bash
+  curl -s $DG/query -H 'Content-Type: application/dql' -d '{ q(func: has(Server.kubernetesNode)) { uid Server.kubernetesNode { uid } } }' \
+  | jq -c '{set: [.data.q[] | {uid, "Server.kubernetesNodes": [{uid: .["Server.kubernetesNode"].uid}]}]}' \
+  | curl -s "$DG/mutate?commitNow=true" -H 'Content-Type: application/json' -d @-
+  ```
 
 - **Add and delete a cluster's nodes, or a data center's racks, from its edit
   form**, with each node's server chosen from a list. A delete shows what it
@@ -101,9 +107,15 @@ what changed. GitHub Release bodies are generated from this file, never the othe
   at the switch's own port record, and DGraph keeps both ends in step: write
   one end, the other follows, and re-cabling clears the old partner.
   `connectedNetworkDevice` and `connectedNetworkDevicePort` are superseded and
-  no longer edited. **Deploy step:** apply v24, then move existing cables (see
-  `docs/reference/DGRAPH.md` § v24). A switch's Ports tab now shows each
-  cable's far end, and its Connections tab is gone.
+  no longer edited. A switch's Ports tab now shows each cable's far end, and
+  its Connections tab is gone.
+  **Deploy step:** after applying v24, move each cable stored the old way
+  (`connectedNetworkDevice` + `connectedNetworkDevicePort`): find the switch's
+  port by switch and port name (older graphs key ports `network-interface-…`),
+  create it as `<ns>:networkinterface-<switch serial>-<port>` only if missing,
+  set `connectedNetworkInterface` to it, and remove the old two fields. Go
+  through orbital's API so each move is audited, and stop on a switch without a
+  serial or two ports naming one switch port.
 
 - **The edit form shows every member of a list.** `ORBITAL_EDITOR_MAX_MEMBERS`
   defaulted to 20, which hid most of a switch's ports; it now caps only when set.
@@ -316,8 +328,8 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 - **Schema v20 renames two fields — breaking.** `NetworkDevice.serial` is now
   `serialNumber`, matching every other type, and `IPAddress.kubernetesNodeIpv4`
   is now `kubernetesNodeIPv4`. After applying v20, copy existing values across
-  on each DGraph (see `docs/reference/DGRAPH.md`); until then both read as
-  null. Clients querying `serial` must switch.
+  on each DGraph (script: `git show 0ac6655:scripts/migrate-schema-v20.sh`);
+  until then both read as null. Clients querying `serial` must switch.
 - **Every type and field in the schema has a description,** shown in GraphiQL
   and returned by introspection.
 - **An unknown log level or log format now stops startup** instead of quietly
