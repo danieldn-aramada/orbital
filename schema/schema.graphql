@@ -843,7 +843,7 @@ interface KubernetesCluster {
   """
   The ID of the Cloudflare tunnel the cluster's cloudflared runs.
   """
-  cfTunnelId: String @search(by: [hash])
+  cloudflareTunnelId: String @search(by: [hash])
 
   """
   The data center the cluster runs in.
