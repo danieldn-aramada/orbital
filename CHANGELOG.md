@@ -34,6 +34,14 @@ what changed. GitHub Release bodies are generated from this file, never the othe
 
 ### Added
 
+- **`Platform` on every data center (schema v28):** the compute stack a set of
+  clusters belongs to, carrying `platformId`, `platformType` and the data
+  center it is installed in. Fleet Commander reads platform name and type from
+  galleon-svc today, which is the last thing keeping it on NetBox; with this it
+  can pick a deploy target, scope a galleon's view to one platform and hide
+  `bridge` platforms from Orbital alone. Clusters still name their platform
+  through the existing `KubernetesCluster.platformId`.
+
 - **`grafanaURL` on every cluster (schema v27):** the base URL of the Grafana
   that monitors it, so Fleet Commander can embed each cluster's own Grafana.
 
