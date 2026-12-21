@@ -145,6 +145,11 @@ type DataCenter implements ConfigItem {
   kubernetesClusters: [KubernetesCluster] @hasInverse(field: dataCenter)
 
   """
+  Platforms installed in the data center.
+  """
+  platforms: [Platform] @hasInverse(field: dataCenter)
+
+  """
   Switches, routers, firewalls and other network devices in the data center.
   """
   networkDevices: [NetworkDevice] @hasInverse(field: dataCenter)
@@ -794,6 +799,30 @@ type NetworkDevice implements ConfigItem {
   The ports cabled to this device, seen from their other end.
   """
   networkInterfaceConnectedNetworkDevice: [NetworkInterface] @hasInverse(field: connectedNetworkDevice)
+}
+
+"""
+A platform in a data center: a named compute stack, such as the Armada Edge
+Platform or Azure Local, that a set of Kubernetes clusters belongs to.
+
+orbIdPattern: {type}-{name}
+"""
+type Platform implements ConfigItem {
+  """
+  The platform's fleet-wide ID, shared with the services that deploy to it. Not
+  its `orbId`.
+  """
+  platformId: String @search(by: [hash])
+
+  """
+  What the platform runs. One of `aep`, `azure_local` or `bridge`.
+  """
+  platformType: String @search(by: [term, hash])
+
+  """
+  The data center the platform is installed in.
+  """
+  dataCenter: DataCenter!
 }
 
 """

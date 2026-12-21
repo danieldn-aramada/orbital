@@ -94,6 +94,7 @@ pages:
       - servers
       - { path: racks, editable: true }
       - kubernetesClusters
+      - platforms
       - networkDevices
 
   Server:
